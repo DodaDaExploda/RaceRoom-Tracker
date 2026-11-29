@@ -2,7 +2,7 @@
 
 A small, RaceRoom-only SimHub plugin and Discord bot that tracks personal best lap times and posts new PBs as rich embeds.
 
-Each player runs their own bot instance: nothing is shared between installations, and the plugin contains no URLs, tokens, Discord IDs, or database IDs until the user configures it.
+Each Server or Server Admin runs their own bot instance: nothing is shared between installations, and the plugin contains no URLs, tokens, Discord IDs, or database IDs until the user configures it.
 
 ## Design
 
