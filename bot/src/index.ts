@@ -1,0 +1,26 @@
+import { jsonResponse } from './http';
+import { handleInteraction } from './interactions';
+import { handleLapIngestion } from './laps';
+import type { Env } from './types';
+
+const worker: ExportedHandler<Env> = {
+  async fetch(request, env, ctx): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (request.method === 'GET' && url.pathname === '/health') {
+      return jsonResponse({ ok: true, service: 'simhub-laptimer-bot', raceRoomOnly: true });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/laps') {
+      return handleLapIngestion(request, env, ctx);
+    }
+
+    if (request.method === 'POST' && url.pathname === '/interactions') {
+      return handleInteraction(request, env);
+    }
+
+    return jsonResponse({ ok: false, error: 'Not found' }, 404);
+  },
+};
+
+export default worker;

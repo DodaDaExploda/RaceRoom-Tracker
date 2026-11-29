@@ -1,0 +1,20 @@
+name = "simhub-laptimer-bot"
+main = "src/index.ts"
+compatibility_date = "2025-07-18"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "simhub-laptimer-bot-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+# Replace these with values from your own Discord application. Never put the bot token here.
+DISCORD_PUBLIC_KEY = "REPLACE_WITH_YOUR_DISCORD_PUBLIC_KEY"
+DISCORD_APPLICATION_ID = "REPLACE_WITH_YOUR_DISCORD_APPLICATION_ID"
+
+# Secrets must NOT be committed in this file. Set them with wrangler:
+#   wrangler secret put DISCORD_BOT_TOKEN
+#   wrangler secret put DISCORD_GUILD_ID   # optional; only needed for instant guild command registration
+#
+# DISCORD_BOT_TOKEN is required for Discord REST posts (announcement embeds).
+# DISCORD_GUILD_ID is optional; omit it if you only register global slash commands.

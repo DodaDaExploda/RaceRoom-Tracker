@@ -1,0 +1,107 @@
+export interface Env {
+  DB: D1Database;
+  DISCORD_PUBLIC_KEY: string;
+  DISCORD_APPLICATION_ID: string;
+  DISCORD_BOT_TOKEN: string;
+  DISCORD_GUILD_ID?: string;
+}
+
+/** One POST body sent by the RaceRoom SimHub plugin for a completed lap. */
+export interface LapPayload {
+  lapId: string;
+  trackId: number;
+  layoutId: number;
+  trackName: string;
+  carId: number;
+  carClassId: number;
+  carName: string;
+  raceRoomUserId: number;
+  playerName: string;
+  lapTimeMs: number;
+  isValid: boolean;
+  sessionType: string;
+  recordedAt: string;
+}
+
+export interface LinkedUser {
+  guild_id: string;
+  discord_user_id: string;
+  display_name: string | null;
+  race_room_user_id: number | null;
+  player_name: string | null;
+  link_token_hash: string;
+  linked_at: string;
+  consent_version: string;
+  consent_accepted_at: string;
+  revoked_at: string | null;
+  last_upload_at: string | null;
+}
+
+export interface DiscordUser {
+  id: string;
+  username: string;
+  global_name?: string | null;
+}
+
+export interface InteractionOption {
+  name: string;
+  type: number;
+  value?: string | number | boolean;
+  options?: InteractionOption[];
+}
+
+export interface InteractionData {
+  name?: string;
+  custom_id?: string;
+  options?: InteractionOption[];
+}
+
+export interface Interaction {
+  id: string;
+  type: number;
+  token: string;
+  guild_id?: string;
+  channel_id?: string;
+  user?: DiscordUser;
+  member?: {
+    user?: DiscordUser;
+    permissions?: string;
+    roles?: string[];
+  };
+  data?: InteractionData;
+}
+
+export interface DiscordEmbedField {
+  name: string;
+  value: string;
+  inline?: boolean;
+}
+
+export interface DiscordEmbed {
+  title?: string;
+  color?: number;
+  description?: string;
+  fields?: DiscordEmbedField[];
+  footer?: { text: string };
+  timestamp?: string;
+}
+
+/** All values needed to build a personal-best announcement embed. */
+export interface PbEmbedData {
+  guildId: string;
+  discordUserId: string;
+  lapId: string;
+  trackId: number;
+  layoutId: number;
+  trackName: string;
+  carId: number;
+  carClassId: number;
+  carName: string;
+  lapTimeMs: number;
+  previousBestMs: number | null;
+  deltaMs: number | null;
+  sessionType: string;
+  playerName: string;
+  raceRoomUserId: number;
+  recordedAt: string;
+}

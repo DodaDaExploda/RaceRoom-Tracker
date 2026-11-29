@@ -1,0 +1,36 @@
+<UserControl x:Class="SimHubLapTimer.Plugin.SettingsControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="12">
+            <TextBlock Text="RaceRoom lap uploader" FontSize="16" FontWeight="Bold" Margin="0,0,0,8" />
+            <TextBlock Text="Completed valid laps are posted to {base URL}/api/laps with a bearer link token. Replay, spectator and paused sessions are ignored."
+                       TextWrapping="Wrap" Margin="0,0,0,10" />
+
+            <TextBlock Text="Bot base URL" Margin="0,4,0,2" />
+            <TextBox x:Name="UrlTextBox" LostFocus="SettingsField_LostFocus" />
+
+            <TextBlock Text="Link token" Margin="0,10,0,2" />
+            <PasswordBox x:Name="TokenPasswordBox" PasswordChanged="TokenPasswordBox_PasswordChanged" />
+
+            <CheckBox x:Name="EnabledCheckBox" Content="Enabled" Margin="0,12,0,0" Click="SettingsField_Click" />
+            <CheckBox x:Name="PreferSharedCheckBox" Content="Prefer RaceRoom shared memory (RREReader)" Margin="0,6,0,0" Click="SettingsField_Click" />
+
+            <TextBlock Text="Driver override (optional)" Margin="0,12,0,2" />
+            <TextBox x:Name="DriverOverrideTextBox" LostFocus="SettingsField_LostFocus" />
+
+            <TextBlock Text="Max queued laps" Margin="0,10,0,2" />
+            <TextBox x:Name="MaxQueueTextBox" Width="80" HorizontalAlignment="Left" LostFocus="SettingsField_LostFocus" />
+
+            <TextBlock Text="HTTP timeout (seconds)" Margin="0,10,0,2" />
+            <TextBox x:Name="TimeoutTextBox" Width="80" HorizontalAlignment="Left" LostFocus="SettingsField_LostFocus" />
+
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                <Button x:Name="SaveButton" Content="Save" Width="90" Click="SaveButton_Click" />
+                <Button x:Name="TestButton" Content="Test connection" Width="130" Margin="8,0,0,0" Click="TestButton_Click" />
+            </StackPanel>
+
+            <TextBlock x:Name="StatusTextBlock" TextWrapping="Wrap" Margin="0,14,0,0" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

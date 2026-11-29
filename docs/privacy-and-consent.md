@@ -1,0 +1,45 @@
+# Privacy and consent
+
+Users must explicitly opt in before any lap data is uploaded. This happens with `/connect` in Discord.
+
+## Consent text (v1)
+
+> I agree that my RaceRoom lap times and related details (Discord user ID and display name, RaceRoom user ID and player name, track/layout, car/class, session type, lap times, and timestamps) may be stored by this bot and posted in the Discord server where I run `/connect`. I can revoke this later with `/disconnect` or delete my stored data with `/forgetme`.
+
+The bot records the consent version and acceptance time. Every upload checks that consent is still active.
+
+## Data stored
+
+For each linked user in each Discord server:
+
+- Discord user ID and display name
+- RaceRoom user ID and player name (when available)
+- One-time link token hash (never the raw token)
+- Consent timestamp and version
+- Last upload timestamp
+
+For each valid lap:
+
+- Lap ID
+- Track ID, layout ID, and display name
+- Car ID, class ID, and display name
+- Lap time in milliseconds
+- Session type
+- Recorded timestamp
+
+Personal bests are stored per Discord user, track/layout, and car. Tracks and cars are stored once in small lookup tables.
+
+## Revoking and deleting
+
+- `/disconnect` revokes future uploads immediately but keeps existing lap history and PBs.
+- `/forgetme` revokes future uploads and deletes that user's laps, PBs, consent events, and link hash for that guild.
+
+## Plugin token storage
+
+The plugin stores the link token locally in SimHub plugin settings. Treat it like a password. If it is exposed:
+
+1. Run `/disconnect` in Discord.
+2. Run `/connect` again to create a new token.
+3. Replace the token in the plugin settings.
+
+The Discord bot token is never stored in the plugin.

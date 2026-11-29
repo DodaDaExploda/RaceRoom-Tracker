@@ -1,0 +1,27 @@
+# Node / Wrangler
+bot/node_modules/
+bot/.build/
+bot/.wrangler/
+bot/.dev.vars
+bot/.env
+bot/.env.*
+
+# Visual Studio / .NET build output
+.vs/
+plugin/bin/
+plugin/obj/
+*.user
+*.suo
+*.userprefs
+*.dll
+*.pdb
+
+# Published plugin binary (intentionally tracked)
+!dist/
+!dist/*.dll
+!dist/*.pdb
+
+# OS clutter
+Thumbs.db
+desktop.ini
+.DS_Store

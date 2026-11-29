@@ -1,0 +1,100 @@
+# SimHub LapTimer bot (Cloudflare Worker)
+
+RaceRoom-only lap-time bot built with Cloudflare Workers + D1. No WebSocket gateway: Discord slash commands use interaction webhooks, and new personal bests are posted with the Discord REST API. The SimHub plugin sends one `POST /api/laps` per valid completed lap. There is no `sim` field anywhere in the API.
+
+## Prerequisites
+
+- A Cloudflare account with Workers and D1 access
+- A Discord application and bot (Developer Portal)
+- Node.js 17+ (the Worker runtime uses only standard `fetch` and Web Crypto)
+
+## Install
+
+From this `bot/` directory:
+
+```powershell
+npm install
+```
+
+If your `npm` executable is awkward to call (for example on the dev machine used for this project):
+
+```powershell
+node 'D:\Program Files\NodeJS\node_modules\npm\bin\npm-cli.js' install
+```
+
+## Configure `wrangler.toml`
+
+1. Create the D1 database and copy the returned `database_id` into `wrangler.toml`:
+
+   ```powershell
+   npm run db:create
+   ```
+
+2. In the Discord Developer Portal, copy the application's **Public Key** and **Application ID** into the `[vars]` section of `wrangler.toml`. These are public-ish values, not secrets.
+
+3. Set secrets (never put these in `wrangler.toml`):
+
+   ```powershell
+   npx wrangler secret put DISCORD_BOT_TOKEN
+   npx wrangler secret put DISCORD_GUILD_ID  # optional: only for instant guild command registration
+   ```
+
+## Apply the D1 schema
+
+Local development:
+
+```powershell
+npm run db:init:local
+```
+
+Production (after `database_id` is set):
+
+```powershell
+npm run db:init:remote
+```
+
+## Register slash commands
+
+Register globally, and optionally also to the guild given by `DISCORD_GUILD_ID` (guild commands update instantly):
+
+```powershell
+$env:DISCORD_BOT_TOKEN = "your bot token"
+$env:DISCORD_APPLICATION_ID = "your application id"
+$env:DISCORD_GUILD_ID = "your guild id"  # optional
+npm run register:commands
+```
+
+## Run and deploy
+
+```powershell
+npm run dev
+npm run deploy
+```
+
+Point the Discord application's **Interactions Endpoint URL** at:
+
+```text
+https://<your-worker-domain>/interactions
+```
+
+Useful endpoints:
+
+- `GET /health` → `{ "ok": true, "service": "simhub-laptimer-bot", "raceRoomOnly": true }`
+- `POST /interactions` → signed Discord interactions
+- `POST /api/laps` → plugin lap uploads with `Authorization: Bearer <one-time-token>`
+
+## Plugin flow
+
+1. A user runs `/connect` in a server and receives a one-time token (consent version `v1`). The token is only shown once.
+2. The user saves that token in the SimHub plugin. Each completed RaceRoom lap is sent as `POST /api/laps`.
+3. The Worker hashes the token with SHA-256, looks up the active user, deduplicates by `lapId`, updates the personal best if the lap is faster, and posts an embed to every channel configured with `/channels add`.
+4. `/disconnect` revokes the token but keeps history. `/forgetme` deletes the link and all stored laps, PBs, and consent records.
+
+## Development checks
+
+```powershell
+npm run typecheck
+npm test
+```
+
+Tests live in `../tests/bot/` and run with Vitest.

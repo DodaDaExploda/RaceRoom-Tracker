@@ -1,0 +1,152 @@
+/** Discord application command option type numbers used by the registration script. */
+export const ApplicationCommandOptionType = {
+  Subcommand: 1,
+  String: 3,
+  Integer: 4,
+  User: 6,
+  Channel: 7,
+} as const;
+
+export interface CommandOption {
+  name: string;
+  description: string;
+  type: number;
+  required?: boolean;
+  min_value?: number;
+  max_value?: number;
+  options?: CommandOption[];
+}
+
+export interface CommandDefinition {
+  name: string;
+  description: string;
+  options?: CommandOption[];
+  /** Discord permission bitfield as a string; 32 = Manage Guild. */
+  default_member_permissions?: string;
+  dm_permission?: boolean;
+}
+
+const integer = (
+  name: string,
+  description: string,
+  required: boolean,
+  bounds?: { min: number; max: number },
+): CommandOption => ({
+  name,
+  description,
+  type: ApplicationCommandOptionType.Integer,
+  required,
+  ...(bounds ? { min_value: bounds.min, max_value: bounds.max } : {}),
+});
+
+const comboOptions: CommandOption[] = [
+  integer('track', 'RaceRoom track id', true),
+  integer('layout', 'RaceRoom layout id', true),
+  integer('car', 'RaceRoom car/model id', true),
+];
+
+export const commands: CommandDefinition[] = [
+  {
+    name: 'connect',
+    description: 'Link your Discord account and get a one-time plugin upload token (RaceRoom only)',
+    dm_permission: false,
+  },
+  {
+    name: 'status',
+    description: 'Show your current link, consent, and last upload status',
+    dm_permission: false,
+  },
+  {
+    name: 'disconnect',
+    description: 'Revoke your upload token but keep your lap history',
+    dm_permission: false,
+  },
+  {
+    name: 'forgetme',
+    description: 'Delete your link and all stored lap, PB, and consent data',
+    dm_permission: false,
+  },
+  {
+    name: 'channels',
+    description: 'Manage channels where new personal bests are announced',
+    default_member_permissions: '32',
+    dm_permission: false,
+    options: [
+      {
+        name: 'add',
+        description: 'Add an announcement channel',
+        type: ApplicationCommandOptionType.Subcommand,
+        options: [
+          {
+            name: 'channel',
+            description: 'Channel to post PB announcements in',
+            type: ApplicationCommandOptionType.Channel,
+            required: true,
+          },
+        ],
+      },
+      {
+        name: 'remove',
+        description: 'Remove an announcement channel',
+        type: ApplicationCommandOptionType.Subcommand,
+        options: [
+          {
+            name: 'channel',
+            description: 'Channel to stop posting PB announcements in',
+            type: ApplicationCommandOptionType.Channel,
+            required: true,
+          },
+        ],
+      },
+      {
+        name: 'list',
+        description: 'List announcement channels',
+        type: ApplicationCommandOptionType.Subcommand,
+      },
+    ],
+  },
+  {
+    name: 'pb',
+    description: 'Show a personal best for a track/layout/car combo',
+    dm_permission: false,
+    options: [
+      ...comboOptions,
+      {
+        name: 'user',
+        description: 'User to look up (admin only for other users)',
+        type: ApplicationCommandOptionType.User,
+        required: false,
+      },
+    ],
+  },
+  {
+    name: 'leaderboard',
+    description: 'Show the top personal bests for a combo',
+    dm_permission: false,
+    options: [
+      ...comboOptions,
+      integer('top', 'Number of entries to show (1-25)', false, { min: 1, max: 25 }),
+    ],
+  },
+  {
+    name: 'mylaps',
+    description: 'Show your most recent uploaded laps',
+    dm_permission: false,
+    options: [
+      integer('track', 'Filter by track id', false),
+      integer('layout', 'Filter by layout id', false),
+      integer('car', 'Filter by car/model id', false),
+      integer('limit', 'Number of laps to show (1-25)', false, { min: 1, max: 25 }),
+    ],
+  },
+  {
+    name: 'tracks',
+    description: 'List known RaceRoom tracks and layouts',
+    dm_permission: false,
+  },
+  {
+    name: 'cars',
+    description: 'List known RaceRoom cars and classes',
+    dm_permission: false,
+  },
+];
