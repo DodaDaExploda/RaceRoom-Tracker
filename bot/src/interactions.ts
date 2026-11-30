@@ -25,7 +25,7 @@ import { requireEnvValue } from './env';
 import { jsonResponse } from './http';
 import type { LookupCandidate, LookupResolution } from './lookup';
 import { formatLookupMatches, resolveLookup, suggestLookup } from './lookup';
-import { formatLapTime } from './pb';
+import { formatDiscordTimestamp, formatLapTime } from './pb';
 import type { DiscordUser, Env, Interaction, InteractionOption } from './types';
 
 const MANAGE_GUILD_BIT = 1n << 5n;
@@ -451,7 +451,7 @@ async function handleStatus(interaction: Interaction, env: Env): Promise<Respons
     [
       `Status: **${row.revoked_at ? 'Disconnected' : 'Linked'}**`,
       `Consent version: ${row.consent_version}`,
-      `Last upload: ${row.last_upload_at ?? 'never'}`,
+      `Last upload: ${row.last_upload_at ? formatDiscordTimestamp(row.last_upload_at) : 'never'}`,
       `RaceRoom player: ${row.player_name ?? 'not set'}`,
       '',
       row.revoked_at ? 'Run `/connect` to generate a new token.' : 'Uploads are active.',
@@ -637,7 +637,7 @@ async function handlePb(interaction: Interaction, env: Env): Promise<Response> {
     [
       `🏁 PB for ${name}`,
       `${trackLabel} · ${carLabel}`,
-      `Time: \`${formatLapTime(row.best_lap_time_ms)}\` · Achieved: ${row.achieved_at}`,
+      `Time: \`${formatLapTime(row.best_lap_time_ms)}\` · Achieved: ${formatDiscordTimestamp(row.achieved_at)}`,
     ].join('\n'),
   );
 }
@@ -706,7 +706,7 @@ async function handleMyLaps(interaction: Interaction, env: Env): Promise<Respons
     const session = firstReadable('session n/a', row.session_type);
     const track = displayPair(row.track_name, row.layout_name, 'Unknown track', 'Unknown layout');
     const car = displayPair(row.car_name, row.car_class_name, 'Unknown car', 'Unknown class');
-    return `${flag} ${formatLapTime(row.lap_time_ms)} · ${track} · ${car} · ${session} · ${row.recorded_at}`;
+    return `${flag} ${formatLapTime(row.lap_time_ms)} · ${track} · ${car} · ${session} · ${formatDiscordTimestamp(row.recorded_at)}`;
   });
 
   return interactionMessage(`Your recent laps:\n\`\`\`\n${lines.join('\n')}\n\`\`\``);

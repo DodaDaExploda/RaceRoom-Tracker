@@ -24,6 +24,17 @@ export function formatDelta(deltaMs: number | null): string {
   return `${sign}${(Math.abs(deltaMs) / 1_000).toFixed(3)}s`;
 }
 
+/** Discord renders this markup in each viewer's local timezone. */
+export function formatDiscordTimestamp(
+  value: string | null | undefined,
+  style: 'f' | 'F' = 'f',
+): string {
+  if (typeof value !== 'string') return 'unknown time';
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return 'unknown time';
+  return `<t:${Math.floor(parsed / 1_000)}:${style}>`;
+}
+
 /** Ties are deliberately not personal bests. */
 export function computePbOutcome(existingBestMs: number | null, lapTimeMs: number): PbOutcome {
   if (existingBestMs === null || !Number.isFinite(existingBestMs)) {

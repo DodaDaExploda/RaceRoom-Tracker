@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computePbOutcome, formatDelta, formatLapTime } from '../../bot/src/pb';
+import {
+  computePbOutcome,
+  formatDelta,
+  formatDiscordTimestamp,
+  formatLapTime,
+} from '../../bot/src/pb';
 
 describe('formatLapTime', () => {
   it('formats milliseconds as m:ss.mmm', () => {
@@ -25,6 +30,22 @@ describe('formatDelta', () => {
 
   it('renders a first personal best', () => {
     expect(formatDelta(null)).toBe('First PB');
+  });
+});
+
+describe('formatDiscordTimestamp', () => {
+  it('renders stored ISO timestamps as Discord local-time markup', () => {
+    expect(formatDiscordTimestamp('2026-11-30T16:37:45.100Z')).toBe('<t:1796056665:f>');
+    expect(formatDiscordTimestamp('2026-11-30T16:37:45+01:00')).toBe('<t:1796053065:f>');
+  });
+
+  it('supports the long date/time style', () => {
+    expect(formatDiscordTimestamp('2026-11-30T16:37:45Z', 'F')).toBe('<t:1796056665:F>');
+  });
+
+  it('falls back cleanly for missing or invalid values', () => {
+    expect(formatDiscordTimestamp(null)).toBe('unknown time');
+    expect(formatDiscordTimestamp('not-a-date')).toBe('unknown time');
   });
 });
 
