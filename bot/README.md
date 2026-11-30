@@ -59,6 +59,12 @@ Upgrading an existing database created before editable announcements / game-mode
 npm run db:migrate:remote
 ```
 
+Databases upgraded from v1.0.2 also need the names/classes migration once:
+
+```powershell
+npm run db:migrate:names:remote
+```
+
 After enabling leaderboard-only uploads, back up D1 and rebuild PBs from allowed laps only:
 
 ```powershell
@@ -101,7 +107,8 @@ Useful endpoints:
 2. The user saves that token in the SimHub plugin. Each completed RaceRoom leaderboard challenge lap is sent as `POST /api/laps`.
 3. The Worker hashes the token with SHA-256, looks up the active user, deduplicates by `lapId`, updates the personal best if the lap is faster, and posts or edits an embed in every channel configured with `/channels add`.
 4. Admins control message editing with `/settings edit` and `/settings window`.
-5. `/disconnect` revokes the token but keeps history. `/forgetme` deletes the link and all stored laps, PBs, consent records, and announcement tracking for that user.
+5. `/pb`, `/leaderboard`, and `/mylaps` accept names or partial names with autocomplete; `/classes` lists known car classes. Class filtering uses each driver's best lap across cars in that class.
+6. `/disconnect` revokes the token but keeps history. `/forgetme` deletes the link and all stored laps, PBs, consent records, and announcement tracking for that user.
 
 ## Development checks
 

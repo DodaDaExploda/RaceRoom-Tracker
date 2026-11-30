@@ -81,8 +81,8 @@ Settings are stored locally in SimHub's plugin settings file. Existing installs 
 For each valid completed lap the plugin sends a small JSON event:
 
 - lap ID (for deduplication)
-- track ID/layout ID and name
-- car ID/class ID and name
+- track ID/layout ID and names
+- car ID/class ID and names
 - RaceRoom user ID and player name (when available)
 - lap time in milliseconds
 - session type and RaceRoom game mode

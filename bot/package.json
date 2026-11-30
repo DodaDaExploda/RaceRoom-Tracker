@@ -11,6 +11,7 @@
     "db:init:local": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --local --file=schema.sql",
     "db:init:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --remote --file=schema.sql",
     "db:migrate:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --remote --file=migrations/001_existing_db.sql",
+    "db:migrate:names:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --remote --file=migrations/002_names_and_classes.sql",
     "db:rebuild-pbs:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --remote --file=migrations/rebuild_pbs.sql",
     "register:commands": "node ./node_modules/typescript/bin/tsc -p tsconfig.scripts.json && node .build/scripts/register-commands.js"
   },

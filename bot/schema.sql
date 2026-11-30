@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS tracks (
   track_id INTEGER NOT NULL,
   layout_id INTEGER NOT NULL,
   name TEXT NOT NULL,
+  layout_name TEXT,
   PRIMARY KEY (track_id, layout_id)
 );
 
@@ -67,6 +68,7 @@ CREATE TABLE IF NOT EXISTS cars (
   model_id INTEGER NOT NULL,
   class_id INTEGER NOT NULL,
   name TEXT NOT NULL,
+  class_name TEXT,
   PRIMARY KEY (model_id, class_id)
 );
 
@@ -77,8 +79,10 @@ CREATE TABLE IF NOT EXISTS lap_events (
   lap_id TEXT NOT NULL UNIQUE,
   track_id INTEGER NOT NULL,
   layout_id INTEGER NOT NULL,
+  layout_name TEXT,
   car_id INTEGER NOT NULL,
   car_class_id INTEGER NOT NULL,
+  car_class_name TEXT,
   lap_time_ms INTEGER NOT NULL,
   is_valid INTEGER NOT NULL DEFAULT 1,
   session_type TEXT,

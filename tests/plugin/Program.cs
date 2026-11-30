@@ -33,6 +33,7 @@ namespace SimHubLapTimer.Plugin.Tests
             TestNormalizeAddsIdsAndNames();
             TestGameModeFilter();
             TestGameModePayload();
+            TestNamePayload();
             await TestTwoTokensAndRemovalAsync().ConfigureAwait(false);
         }
 
@@ -152,6 +153,14 @@ namespace SimHubLapTimer.Plugin.Tests
                 "payload includes leaderboard game mode");
         }
 
+        private static void TestNamePayload()
+        {
+            var payload = MakePayload("44444444-4444-4444-4444-444444444444", 47000);
+            string json = payload.ToJson();
+            Check(json.Contains("\"layoutName\":\"Test Layout\""), "payload includes layout name");
+            Check(json.Contains("\"carClassName\":\"Test Class\""), "payload includes car class name");
+        }
+
         private static LapPayload MakePayload(string id, int lapTimeMs)
         {
             return new LapPayload
@@ -160,9 +169,11 @@ namespace SimHubLapTimer.Plugin.Tests
                 trackId = 1,
                 layoutId = 2,
                 trackName = "Test Track",
+                layoutName = "Test Layout",
                 carId = 3,
                 carClassId = 4,
                 carName = "Test Car",
+                carClassName = "Test Class",
                 raceRoomUserId = 1,
                 playerName = "Tester",
                 lapTimeMs = lapTimeMs,

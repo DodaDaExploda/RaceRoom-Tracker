@@ -14,6 +14,7 @@ export interface CommandOption {
   required?: boolean;
   min_value?: number;
   max_value?: number;
+  autocomplete?: boolean;
   options?: CommandOption[];
 }
 
@@ -39,11 +40,25 @@ const integer = (
   ...(bounds ? { min_value: bounds.min, max_value: bounds.max } : {}),
 });
 
+const text = (
+  name: string,
+  description: string,
+  required: boolean,
+): CommandOption => ({
+  name,
+  description,
+  type: ApplicationCommandOptionType.String,
+  required,
+  autocomplete: true,
+});
+
 const comboOptions: CommandOption[] = [
-  integer('track', 'RaceRoom track id', true),
-  integer('layout', 'RaceRoom layout id', true),
-  integer('car', 'RaceRoom car/model id', true),
+  text('track', 'Track name (or part of one; IDs still work)', true),
+  text('layout', 'Layout name (or part of one; IDs still work)', true),
 ];
+
+const carOption = text('car', 'Car name (or part of one; IDs still work)', false);
+const classOption = text('class', 'Car class name (or part of one; IDs still work)', false);
 
 export const commands: CommandDefinition[] = [
   {
@@ -141,10 +156,12 @@ export const commands: CommandDefinition[] = [
   },
   {
     name: 'pb',
-    description: 'Show a personal best for a track/layout/car combo',
+    description: 'Show a personal best by track, layout, car, or class',
     dm_permission: false,
     options: [
       ...comboOptions,
+      carOption,
+      classOption,
       {
         name: 'user',
         description: 'User to look up (admin only for other users)',
@@ -155,10 +172,12 @@ export const commands: CommandDefinition[] = [
   },
   {
     name: 'leaderboard',
-    description: 'Show the top personal bests for a combo',
+    description: 'Show the top personal bests for a track, layout, car, or class',
     dm_permission: false,
     options: [
       ...comboOptions,
+      carOption,
+      classOption,
       integer('top', 'Number of entries to show (1-25)', false, { min: 1, max: 25 }),
     ],
   },
@@ -167,9 +186,10 @@ export const commands: CommandDefinition[] = [
     description: 'Show your most recent uploaded laps',
     dm_permission: false,
     options: [
-      integer('track', 'Filter by track id', false),
-      integer('layout', 'Filter by layout id', false),
-      integer('car', 'Filter by car/model id', false),
+      text('track', 'Filter by track name (or ID)', false),
+      text('layout', 'Filter by layout name (or ID)', false),
+      carOption,
+      classOption,
       integer('limit', 'Number of laps to show (1-25)', false, { min: 1, max: 25 }),
     ],
   },
@@ -181,6 +201,11 @@ export const commands: CommandDefinition[] = [
   {
     name: 'cars',
     description: 'List known RaceRoom cars and classes',
+    dm_permission: false,
+  },
+  {
+    name: 'classes',
+    description: 'List known RaceRoom car classes',
     dm_permission: false,
   },
 ];

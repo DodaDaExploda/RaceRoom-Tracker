@@ -16,7 +16,9 @@ export interface PbRow {
   achieved_at: string;
   previous_best_ms: number | null;
   track_name: string | null;
+  layout_name: string | null;
   car_name: string | null;
+  car_class_name: string | null;
 }
 
 export interface LeaderboardRow {
@@ -29,9 +31,10 @@ export interface RecentLapRow {
   id: number;
   lap_time_ms: number;
   recorded_at: string;
-  track_id: number;
-  layout_id: number;
-  car_id: number;
+  track_name: string | null;
+  layout_name: string | null;
+  car_name: string | null;
+  car_class_name: string | null;
   session_type: string | null;
   is_valid: number;
 }
@@ -40,10 +43,17 @@ export interface TrackRow {
   track_id: number;
   layout_id: number;
   name: string;
+  layout_name: string | null;
 }
 
 export interface CarRow {
   model_id: number;
+  class_id: number;
+  name: string;
+  class_name: string | null;
+}
+
+export interface CarClassRow {
   class_id: number;
   name: string;
 }
@@ -408,11 +418,20 @@ export async function upsertTrack(
   trackId: number,
   layoutId: number,
   name: string,
+  layoutName?: string,
 ): Promise<void> {
   await run(
     db
-      .prepare('INSERT OR IGNORE INTO tracks (track_id, layout_id, name) VALUES (?, ?, ?)')
-      .bind(trackId, layoutId, name),
+      .prepare(
+        `INSERT INTO tracks (track_id, layout_id, name, layout_name)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(track_id, layout_id) DO UPDATE SET
+           name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE tracks.name END,
+           layout_name = CASE
+             WHEN excluded.layout_name IS NOT NULL AND excluded.layout_name NOT IN ('', 'Unknown layout')
+             THEN excluded.layout_name ELSE tracks.layout_name END`,
+      )
+      .bind(trackId, layoutId, name, layoutName ?? null),
   );
 }
 
@@ -421,11 +440,20 @@ export async function upsertCar(
   modelId: number,
   classId: number,
   name: string,
+  className?: string,
 ): Promise<void> {
   await run(
     db
-      .prepare('INSERT OR IGNORE INTO cars (model_id, class_id, name) VALUES (?, ?, ?)')
-      .bind(modelId, classId, name),
+      .prepare(
+        `INSERT INTO cars (model_id, class_id, name, class_name)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(model_id, class_id) DO UPDATE SET
+           name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE cars.name END,
+           class_name = CASE
+             WHEN excluded.class_name IS NOT NULL AND excluded.class_name NOT IN ('', 'Unknown class')
+             THEN excluded.class_name ELSE cars.class_name END`,
+      )
+      .bind(modelId, classId, name, className ?? null),
   );
 }
 
@@ -445,10 +473,10 @@ export async function insertLapEvent(
     db
       .prepare(
         `INSERT OR IGNORE INTO lap_events (
-           guild_id, discord_user_id, lap_id, track_id, layout_id, car_id,
-           car_class_id, lap_time_ms, is_valid, session_type, game_mode, player_name,
-           race_room_user_id, recorded_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           guild_id, discord_user_id, lap_id, track_id, layout_id, layout_name, car_id,
+           car_class_id, car_class_name, lap_time_ms, is_valid, session_type,
+           game_mode, player_name, race_room_user_id, recorded_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         guildId,
@@ -456,8 +484,10 @@ export async function insertLapEvent(
         payload.lapId,
         payload.trackId,
         payload.layoutId,
+        payload.layoutName ?? null,
         payload.carId,
         payload.carClassId,
+        payload.carClassName ?? null,
         payload.lapTimeMs,
         1,
         payload.sessionType,
@@ -556,27 +586,54 @@ export async function updateUserAfterUpload(
 // Slash command reads
 // ---------------------------------------------------------------------------
 
+export interface ComboFilter {
+  carId?: number;
+  classId?: number;
+}
+
+function comboClauses(filter: ComboFilter): { sql: string; params: number[] } {
+  if (filter.carId !== undefined) {
+    return { sql: 'pb.car_id = ?', params: [filter.carId] };
+  }
+  if (filter.classId !== undefined) {
+    return { sql: 'le.car_class_id = ?', params: [filter.classId] };
+  }
+  return { sql: '0', params: [] };
+}
+
 export async function getPbForUser(
   db: D1Database,
   guildId: string,
   discordUserId: string,
   trackId: number,
   layoutId: number,
-  carId: number,
+  filter: ComboFilter = {},
 ): Promise<PbRow | null> {
+  const combo = comboClauses(filter);
+  const params: Array<string | number> = [
+    guildId,
+    discordUserId,
+    trackId,
+    layoutId,
+    ...combo.params,
+  ];
+
   return first<PbRow>(
     db
       .prepare(
         `SELECT pb.best_lap_time_ms, pb.achieved_at, pb.previous_best_ms,
-                t.name AS track_name, c.name AS car_name
+                t.name AS track_name, COALESCE(t.layout_name, le.layout_name) AS layout_name,
+                c.name AS car_name, COALESCE(c.class_name, le.car_class_name) AS car_class_name
          FROM personal_bests pb
+         LEFT JOIN lap_events le ON le.id = pb.lap_event_id
          LEFT JOIN tracks t ON t.track_id = pb.track_id AND t.layout_id = pb.layout_id
-         LEFT JOIN cars c ON c.model_id = pb.car_id
+         LEFT JOIN cars c ON c.model_id = pb.car_id AND c.class_id = le.car_class_id
          WHERE pb.guild_id = ? AND pb.discord_user_id = ?
-           AND pb.track_id = ? AND pb.layout_id = ? AND pb.car_id = ?
+           AND pb.track_id = ? AND pb.layout_id = ? AND ${combo.sql}
+         ORDER BY pb.best_lap_time_ms ASC
          LIMIT 1`,
       )
-      .bind(guildId, discordUserId, trackId, layoutId, carId),
+      .bind(...params),
   );
 }
 
@@ -585,20 +642,28 @@ export async function getLeaderboard(
   guildId: string,
   trackId: number,
   layoutId: number,
-  carId: number,
+  filter: ComboFilter,
   limit: number,
 ): Promise<LeaderboardRow[]> {
+  const combo = comboClauses(filter);
+  const params: Array<string | number> = [guildId, trackId, layoutId, ...combo.params, limit];
+
   return all<LeaderboardRow>(
     db
       .prepare(
-        `SELECT pb.discord_user_id, u.display_name, pb.best_lap_time_ms
+        `SELECT pb.discord_user_id,
+                COALESCE(u.display_name, u.player_name, le.player_name) AS display_name,
+                MIN(pb.best_lap_time_ms) AS best_lap_time_ms
          FROM personal_bests pb
+         LEFT JOIN lap_events le ON le.id = pb.lap_event_id
          LEFT JOIN users u ON u.guild_id = pb.guild_id AND u.discord_user_id = pb.discord_user_id
-         WHERE pb.guild_id = ? AND pb.track_id = ? AND pb.layout_id = ? AND pb.car_id = ?
-         ORDER BY pb.best_lap_time_ms ASC
+         WHERE pb.guild_id = ? AND pb.track_id = ? AND pb.layout_id = ? AND ${combo.sql}
+         GROUP BY pb.discord_user_id,
+                  COALESCE(u.display_name, u.player_name, le.player_name)
+         ORDER BY best_lap_time_ms ASC
          LIMIT ?`,
       )
-      .bind(guildId, trackId, layoutId, carId, limit),
+      .bind(...params),
   );
 }
 
@@ -606,6 +671,7 @@ export interface RecentLapFilters {
   trackId?: number;
   layoutId?: number;
   carId?: number;
+  classId?: number;
 }
 
 export async function getRecentLaps(
@@ -615,30 +681,40 @@ export async function getRecentLaps(
   filters: RecentLapFilters,
   limit: number,
 ): Promise<RecentLapRow[]> {
-  const clauses = ['guild_id = ?', 'discord_user_id = ?'];
+  const clauses = ['le.guild_id = ?', 'le.discord_user_id = ?'];
   const params: Array<string | number> = [guildId, discordUserId];
 
   if (filters.trackId !== undefined) {
-    clauses.push('track_id = ?');
+    clauses.push('le.track_id = ?');
     params.push(filters.trackId);
   }
   if (filters.layoutId !== undefined) {
-    clauses.push('layout_id = ?');
+    clauses.push('le.layout_id = ?');
     params.push(filters.layoutId);
   }
   if (filters.carId !== undefined) {
-    clauses.push('car_id = ?');
+    clauses.push('le.car_id = ?');
     params.push(filters.carId);
+  }
+  if (filters.classId !== undefined) {
+    clauses.push('le.car_class_id = ?');
+    params.push(filters.classId);
   }
   params.push(limit);
 
   return all<RecentLapRow>(
     db
       .prepare(
-        `SELECT id, lap_time_ms, recorded_at, track_id, layout_id, car_id, session_type, is_valid
-         FROM lap_events
+        `SELECT le.id, le.lap_time_ms, le.recorded_at, le.session_type, le.is_valid,
+                COALESCE(t.name, 'Unknown track') AS track_name,
+                COALESCE(t.layout_name, le.layout_name, 'Unknown layout') AS layout_name,
+                COALESCE(c.name, 'Unknown car') AS car_name,
+                COALESCE(c.class_name, le.car_class_name, 'Unknown class') AS car_class_name
+         FROM lap_events le
+         LEFT JOIN tracks t ON t.track_id = le.track_id AND t.layout_id = le.layout_id
+         LEFT JOIN cars c ON c.model_id = le.car_id AND c.class_id = le.car_class_id
          WHERE ${clauses.join(' AND ')}
-         ORDER BY recorded_at DESC, id DESC
+         ORDER BY le.recorded_at DESC, le.id DESC
          LIMIT ?`,
       )
       .bind(...params),
@@ -647,12 +723,36 @@ export async function getRecentLaps(
 
 export async function listTracks(db: D1Database): Promise<TrackRow[]> {
   return all<TrackRow>(
-    db.prepare('SELECT DISTINCT track_id, layout_id, name FROM tracks ORDER BY name, track_id, layout_id'),
+    db
+      .prepare(
+        `SELECT DISTINCT track_id, layout_id, name, layout_name
+         FROM tracks ORDER BY name, layout_name, track_id, layout_id`,
+      ),
   );
 }
 
 export async function listCars(db: D1Database): Promise<CarRow[]> {
   return all<CarRow>(
-    db.prepare('SELECT DISTINCT model_id, class_id, name FROM cars ORDER BY name, model_id, class_id'),
+    db
+      .prepare(
+        `SELECT DISTINCT model_id, class_id, name, class_name
+         FROM cars ORDER BY name, class_name, model_id, class_id`,
+      ),
+  );
+}
+
+export async function listCarClasses(db: D1Database): Promise<CarClassRow[]> {
+  return all<CarClassRow>(
+    db
+      .prepare(
+        `SELECT class_id, name FROM (
+           SELECT class_id, class_name AS name FROM cars
+           WHERE class_name IS NOT NULL AND class_name <> '' AND class_name NOT LIKE 'Unknown%'
+           UNION
+           SELECT car_class_id AS class_id, car_class_name AS name FROM lap_events
+           WHERE car_class_name IS NOT NULL AND car_class_name <> '' AND car_class_name NOT LIKE 'Unknown%'
+         )
+         ORDER BY name, class_id`,
+      ),
   );
 }

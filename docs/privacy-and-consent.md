@@ -21,8 +21,8 @@ For each linked user in each Discord server:
 For each valid lap:
 
 - Lap ID
-- Track ID, layout ID, and display name
-- Car ID, class ID, and display name
+- Track ID, layout ID, and display names
+- Car ID, class ID, and display names
 - Lap time in milliseconds
 - Session type and RaceRoom game mode
 - Recorded timestamp

@@ -53,6 +53,13 @@ export function isValidLapPayload(value: unknown): value is LapPayload {
   }
 
   if (
+    (value.layoutName !== undefined && typeof value.layoutName !== 'string') ||
+    (value.carClassName !== undefined && typeof value.carClassName !== 'string')
+  ) {
+    return false;
+  }
+
+  if (
     typeof value.lapTimeMs !== 'number' ||
     !Number.isFinite(value.lapTimeMs) ||
     value.lapTimeMs < MIN_LAP_TIME_MS ||
@@ -115,8 +122,20 @@ export async function handleLapIngestion(
   const now = new Date().toISOString();
 
   try {
-    await upsertTrack(env.DB, payload.trackId, payload.layoutId, payload.trackName);
-    await upsertCar(env.DB, payload.carId, payload.carClassId, payload.carName);
+    await upsertTrack(
+      env.DB,
+      payload.trackId,
+      payload.layoutId,
+      payload.trackName,
+      payload.layoutName,
+    );
+    await upsertCar(
+      env.DB,
+      payload.carId,
+      payload.carClassId,
+      payload.carName,
+      payload.carClassName,
+    );
 
     const insert = await insertLapEvent(env.DB, {
       guildId: user.guild_id,
@@ -172,9 +191,11 @@ export async function handleLapIngestion(
           trackId: payload.trackId,
           layoutId: payload.layoutId,
           trackName: payload.trackName,
+          layoutName: payload.layoutName ?? 'Unknown layout',
           carId: payload.carId,
           carClassId: payload.carClassId,
           carName: payload.carName,
+          carClassName: payload.carClassName ?? 'Unknown class',
           lapTimeMs: payload.lapTimeMs,
           previousBestMs: outcome.previousBestMs,
           deltaMs: outcome.deltaMs,

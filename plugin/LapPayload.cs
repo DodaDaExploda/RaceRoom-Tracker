@@ -13,9 +13,11 @@ namespace SimHubLapTimer.Plugin
         public int trackId { get; set; }
         public int layoutId { get; set; }
         public string trackName { get; set; }
+        public string layoutName { get; set; }
         public int carId { get; set; }
         public int carClassId { get; set; }
         public string carName { get; set; }
+        public string carClassName { get; set; }
         public int? raceRoomUserId { get; set; }
         public string playerName { get; set; }
         public int lapTimeMs { get; set; }
@@ -32,9 +34,11 @@ namespace SimHubLapTimer.Plugin
             sb.Append(",\"trackId\":").Append(Json.Number(trackId));
             sb.Append(",\"layoutId\":").Append(Json.Number(layoutId));
             sb.Append(",\"trackName\":").Append(Json.String(trackName));
+            sb.Append(",\"layoutName\":").Append(Json.String(layoutName ?? "Unknown layout"));
             sb.Append(",\"carId\":").Append(Json.Number(carId));
             sb.Append(",\"carClassId\":").Append(Json.Number(carClassId));
             sb.Append(",\"carName\":").Append(Json.String(carName));
+            sb.Append(",\"carClassName\":").Append(Json.String(carClassName ?? "Unknown class"));
             sb.Append(",\"raceRoomUserId\":").Append(Json.Number(raceRoomUserId.GetValueOrDefault()));
             sb.Append(",\"playerName\":").Append(Json.String(playerName));
             sb.Append(",\"lapTimeMs\":").Append(Json.Number(lapTimeMs));

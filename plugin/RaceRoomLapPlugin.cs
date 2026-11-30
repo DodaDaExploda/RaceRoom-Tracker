@@ -303,6 +303,14 @@ namespace SimHubLapTimer.Plugin
                 normalized.TrackNameWithConfig,
                 normalized.TrackName);
 
+            string layoutName = FirstNonEmpty(
+                rr == null ? null : rr.LayoutName,
+                "Unknown layout");
+
+            string carClassName = FirstNonEmpty(
+                ClassNameFromNormalized(normalized.CarClass),
+                "Unknown class");
+
             string sessionType = FirstNonEmpty(
                 rr == null ? null : rr.SessionName,
                 normalized.SessionTypeName,
@@ -321,9 +329,11 @@ namespace SimHubLapTimer.Plugin
                 trackId = trackId,
                 layoutId = layoutId,
                 trackName = trackName,
+                layoutName = layoutName,
                 carId = carId,
                 carClassId = carClassId,
                 carName = FirstNonEmpty(normalized.CarModel),
+                carClassName = carClassName,
                 raceRoomUserId = raceRoomUserId,
                 playerName = playerName,
                 lapTimeMs = (int)Math.Round(lapMs, MidpointRounding.AwayFromZero),
@@ -463,6 +473,23 @@ namespace SimHubLapTimer.Plugin
                     return value;
             }
             return "";
+        }
+
+        /// <summary>
+        /// SimHub sometimes exposes a car class as a readable name and sometimes as an ID.
+        /// Only readable values are useful in Discord output; numeric values are handled by ID.
+        /// </summary>
+        private static string ClassNameFromNormalized(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return "";
+
+            string value = text.Trim();
+            int parsed;
+            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
+                return "";
+
+            return value;
         }
 
         private static int ParseIntOrZero(string text)

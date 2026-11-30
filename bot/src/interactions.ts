@@ -11,6 +11,7 @@ import {
   insertConsentEvent,
   listAnnouncementChannels,
   listCars,
+  listCarClasses,
   listTracks,
   removeAnnouncementChannel,
   revokeUser,
@@ -19,8 +20,11 @@ import {
   upsertConnectedUser,
   upsertGuild,
 } from './db';
+import type { CarClassRow, CarRow, TrackRow } from './db';
 import { requireEnvValue } from './env';
 import { jsonResponse } from './http';
+import type { LookupCandidate, LookupResolution } from './lookup';
+import { formatLookupMatches, resolveLookup, suggestLookup } from './lookup';
 import { formatLapTime } from './pb';
 import type { DiscordUser, Env, Interaction, InteractionOption } from './types';
 
@@ -69,10 +73,6 @@ function integerOption(options: InteractionOption[] | undefined, name: string): 
   return typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : undefined;
 }
 
-function isNonNegativeInteger(value: number | undefined): value is number {
-  return value !== undefined && Number.isInteger(value) && value >= 0;
-}
-
 function clampLimit(value: number | undefined, fallback = 10): number {
   if (value === undefined || !Number.isFinite(value)) return fallback;
   return Math.min(25, Math.max(1, Math.trunc(value)));
@@ -89,6 +89,235 @@ function adminDenied(): Response {
 
 function requireGuild(interaction: Interaction): string | null {
   return interaction.guild_id ?? null;
+}
+
+function firstReadable(fallback: string, ...values: Array<string | null | undefined>): string {
+  for (const value of values) {
+    const trimmed = value?.trim();
+    if (trimmed && !/^unknown\b/i.test(trimmed)) return trimmed;
+  }
+  return fallback;
+}
+
+function displayPair(
+  primary: string | null | undefined,
+  secondary: string | null | undefined,
+  primaryFallback: string,
+  secondaryFallback: string,
+): string {
+  const first = firstReadable(primaryFallback, primary);
+  const second = firstReadable(secondaryFallback, secondary);
+  return second === secondaryFallback ? first : `${first} — ${second}`;
+}
+
+function trackCandidates(rows: TrackRow[]): LookupCandidate[] {
+  const byId = new Map<number, LookupCandidate>();
+  for (const row of rows) {
+    const label = firstReadable('Unknown track', row.name);
+    const existing = byId.get(row.track_id);
+    if (existing) {
+      if (!existing.aliases.includes(label)) existing.aliases.push(label);
+      continue;
+    }
+    byId.set(row.track_id, { id: row.track_id, label, aliases: [label] });
+  }
+  return Array.from(byId.values()).sort((left, right) => left.label.localeCompare(right.label));
+}
+
+function layoutCandidates(rows: TrackRow[]): LookupCandidate[] {
+  const byId = new Map<number, LookupCandidate>();
+  for (const row of rows) {
+    const track = firstReadable('Unknown track', row.name);
+    const layout = firstReadable('Unknown layout', row.layout_name);
+    const label = `${track} — ${layout}`;
+    const existing = byId.get(row.layout_id);
+    if (existing) {
+      for (const alias of [layout, track, label]) {
+        if (!existing.aliases.includes(alias)) existing.aliases.push(alias);
+      }
+      continue;
+    }
+    byId.set(row.layout_id, { id: row.layout_id, label, aliases: [layout, track, label] });
+  }
+  return Array.from(byId.values()).sort((left, right) => left.label.localeCompare(right.label));
+}
+
+function carCandidates(rows: CarRow[]): LookupCandidate[] {
+  const byId = new Map<number, LookupCandidate>();
+  for (const row of rows) {
+    const label = firstReadable('Unknown car', row.name);
+    const className = firstReadable('Unknown class', row.class_name);
+    const existing = byId.get(row.model_id);
+    if (existing) {
+      for (const alias of [label, className]) {
+        if (!existing.aliases.includes(alias)) existing.aliases.push(alias);
+      }
+      continue;
+    }
+    byId.set(row.model_id, { id: row.model_id, label, aliases: [label, className] });
+  }
+  return Array.from(byId.values()).sort((left, right) => left.label.localeCompare(right.label));
+}
+
+function classCandidates(rows: CarClassRow[]): LookupCandidate[] {
+  return rows
+    .map((row) => {
+      const label = firstReadable('Unknown class', row.name);
+      return { id: row.class_id, label, aliases: [label] };
+    })
+    .sort((left, right) => left.label.localeCompare(right.label));
+}
+
+function autocompleteResponse(candidates: LookupCandidate[]): Response {
+  return jsonResponse({
+    type: 8,
+    data: {
+      choices: candidates.map((candidate) => ({
+        name: candidate.label.slice(0, 100),
+        value: String(candidate.id),
+      })),
+    },
+  });
+}
+
+function lookupProblem<T extends LookupCandidate>(
+  kind: string,
+  plural: string,
+  resolution: LookupResolution<T>,
+  hasCandidates: boolean,
+): string | null {
+  if (resolution.item) return null;
+  if (!hasCandidates) return `No ${plural} have been uploaded yet.`;
+  if (resolution.matches.length > 1) {
+    return `More than one ${kind} matched. Choose one of: ${formatLookupMatches(resolution.matches)}.`;
+  }
+  return `No known ${kind} matched that name. Pick one from the suggestions.`;
+}
+
+interface ResolvedCombo {
+  track?: LookupCandidate;
+  layout?: LookupCandidate;
+  car?: LookupCandidate;
+  carClass?: LookupCandidate;
+  error?: string;
+}
+
+interface ComboRequirements {
+  requireTrack: boolean;
+  requireLayout: boolean;
+  requireCarOrClass: boolean;
+}
+
+async function resolveComboOptions(
+  db: D1Database,
+  options: InteractionOption[] | undefined,
+  requirements: ComboRequirements,
+): Promise<ResolvedCombo> {
+  const trackInput = stringOption(options, 'track');
+  const layoutInput = stringOption(options, 'layout');
+  const carInput = stringOption(options, 'car');
+  const classInput = stringOption(options, 'class');
+
+  if (requirements.requireTrack && !trackInput) {
+    return { error: 'Choose a track from the suggestions.' };
+  }
+  if (requirements.requireLayout && !layoutInput) {
+    return { error: 'Choose a layout from the suggestions.' };
+  }
+
+  const tracks = trackInput || layoutInput ? await listTracks(db) : [];
+  const cars = carInput ? await listCars(db) : [];
+  const classes = classInput ? await listCarClasses(db) : [];
+
+  const resolved: ResolvedCombo = {};
+
+  if (trackInput) {
+    const candidates = trackCandidates(tracks);
+    const result = resolveLookup(trackInput, candidates);
+    const problem = lookupProblem('track', 'tracks', result, candidates.length > 0);
+    if (problem) return { error: problem };
+    resolved.track = result.item ?? undefined;
+  }
+
+  if (layoutInput) {
+    const candidates = layoutCandidates(tracks);
+    const result = resolveLookup(layoutInput, candidates);
+    const problem = lookupProblem('layout', 'layouts', result, candidates.length > 0);
+    if (problem) return { error: problem };
+    resolved.layout = result.item ?? undefined;
+  }
+
+  if (carInput) {
+    const candidates = carCandidates(cars);
+    const result = resolveLookup(carInput, candidates);
+    const problem = lookupProblem('car', 'cars', result, candidates.length > 0);
+    if (problem) return { error: problem };
+    resolved.car = result.item ?? undefined;
+  }
+
+  if (classInput) {
+    const candidates = classCandidates(classes);
+    const result = resolveLookup(classInput, candidates);
+    const problem = lookupProblem('car class', 'car classes', result, candidates.length > 0);
+    if (problem) return { error: problem };
+    resolved.carClass = result.item ?? undefined;
+  }
+
+  if (requirements.requireCarOrClass && !resolved.car && !resolved.carClass) {
+    return { error: 'Choose a car or a car class.' };
+  }
+
+  return resolved;
+}
+
+async function playerLabel(
+  db: D1Database,
+  guildId: string,
+  discordUserId: string,
+  fallback?: string,
+): Promise<string> {
+  const row = await findUserByDiscord(db, guildId, discordUserId);
+  return firstReadable('Unknown player', row?.display_name, row?.player_name, fallback);
+}
+
+async function handleAutocomplete(interaction: Interaction, env: Env): Promise<Response> {
+  const guildId = requireGuild(interaction);
+  if (!guildId) return autocompleteResponse([]);
+
+  const options = interaction.data?.options;
+  const focused = options?.find((option) => option.focused === true);
+  if (!focused || typeof focused.value !== 'string') return autocompleteResponse([]);
+
+  const query = focused.value;
+  let candidates: LookupCandidate[] = [];
+
+  switch (focused.name) {
+    case 'track':
+      candidates = trackCandidates(await listTracks(env.DB));
+      break;
+    case 'layout': {
+      const tracks = await listTracks(env.DB);
+      const trackInput = stringOption(options, 'track');
+      const trackResult = trackInput
+        ? resolveLookup(trackInput, trackCandidates(tracks))
+        : null;
+      const scoped = trackResult?.item
+        ? tracks.filter((row) => row.track_id === trackResult.item?.id)
+        : tracks;
+      candidates = layoutCandidates(scoped);
+      break;
+    }
+    case 'car':
+      candidates = carCandidates(await listCars(env.DB));
+      break;
+    case 'class':
+      candidates = classCandidates(await listCarClasses(env.DB));
+      break;
+    default:
+      return autocompleteResponse([]);
+  }
+
+  return autocompleteResponse(suggestLookup(query, candidates, 25));
 }
 
 /** POST /interactions: verify Discord's Ed25519 signature, then dispatch. */
@@ -121,6 +350,14 @@ export async function handleInteraction(request: Request, env: Env): Promise<Res
   if (interaction.type === 1) return jsonResponse({ type: 1 });
   if (interaction.type === 3) {
     return interactionMessage('This component is no longer available.', true);
+  }
+  if (interaction.type === 4) {
+    try {
+      return await handleAutocomplete(interaction, env);
+    } catch (error) {
+      console.error('Autocomplete handling failed', error);
+      return autocompleteResponse([]);
+    }
   }
   if (interaction.type !== 2) {
     return jsonResponse({ error: 'Unsupported interaction type' }, 400);
@@ -158,6 +395,8 @@ async function dispatchCommand(interaction: Interaction, env: Env): Promise<Resp
       return handleTracks(interaction, env);
     case 'cars':
       return handleCars(interaction, env);
+    case 'classes':
+      return handleClasses(interaction, env);
     default:
       return interactionMessage('Unknown command.', true);
   }
@@ -201,16 +440,12 @@ async function handleStatus(interaction: Interaction, env: Env): Promise<Respons
     return interactionMessage('You are not linked. Run `/connect` to get an upload token.', true);
   }
 
-  const raceRoomUserId = row.race_room_user_id && row.race_room_user_id > 0
-    ? String(row.race_room_user_id)
-    : 'not set';
   return interactionMessage(
     [
       `Status: **${row.revoked_at ? 'Disconnected' : 'Linked'}**`,
       `Consent version: ${row.consent_version}`,
       `Last upload: ${row.last_upload_at ?? 'never'}`,
-      `RaceRoom user id: ${raceRoomUserId}`,
-      `Player name: ${row.player_name ?? 'not set'}`,
+      `RaceRoom player: ${row.player_name ?? 'not set'}`,
       '',
       row.revoked_at ? 'Run `/connect` to generate a new token.' : 'Uploads are active.',
     ].join('\n'),
@@ -338,18 +573,28 @@ async function handleSettings(interaction: Interaction, env: Env): Promise<Respo
   return interactionMessage('Unknown settings subcommand.', true);
 }
 
+function comboFilter(resolved: ResolvedCombo): { carId?: number; classId?: number } {
+  if (resolved.car) return { carId: resolved.car.id };
+  if (resolved.carClass) return { classId: resolved.carClass.id };
+  return {};
+}
+
 async function handlePb(interaction: Interaction, env: Env): Promise<Response> {
   const guildId = requireGuild(interaction);
-  const options = interaction.data?.options;
-  const trackId = integerOption(options, 'track');
-  const layoutId = integerOption(options, 'layout');
-  const carId = integerOption(options, 'car');
   if (!guildId) return interactionMessage('Use this command inside a server.', true);
-  if (!isNonNegativeInteger(trackId) || !isNonNegativeInteger(layoutId) || !isNonNegativeInteger(carId)) {
-    return interactionMessage('Track, layout, and car must be non-negative integers.', true);
+
+  const options = interaction.data?.options;
+  const resolved = await resolveComboOptions(env.DB, options, {
+    requireTrack: true,
+    requireLayout: true,
+    requireCarOrClass: true,
+  });
+  if (resolved.error || !resolved.track || !resolved.layout) {
+    return interactionMessage(resolved.error ?? 'Choose a track and layout.', true);
   }
 
-  const invokerId = invokingUser(interaction)?.id;
+  const invoker = invokingUser(interaction);
+  const invokerId = invoker?.id;
   const requestedUserId = stringOption(options, 'user');
   if (!invokerId) return interactionMessage('Could not determine your Discord user.', true);
   if (requestedUserId && requestedUserId !== invokerId && !hasManageGuild(interaction)) {
@@ -357,16 +602,33 @@ async function handlePb(interaction: Interaction, env: Env): Promise<Response> {
   }
   const targetUserId = requestedUserId ?? invokerId;
 
-  const row = await getPbForUser(env.DB, guildId, targetUserId, trackId, layoutId, carId);
+  const row = await getPbForUser(
+    env.DB,
+    guildId,
+    targetUserId,
+    resolved.track.id,
+    resolved.layout.id,
+    comboFilter(resolved),
+  );
   if (!row) return interactionMessage('No personal best found for that combo.', true);
 
-  const trackLabel = row.track_name
-    ? `${row.track_name} (layout ${layoutId})`
-    : `Track ${trackId} (layout ${layoutId})`;
-  const carLabel = row.car_name ? row.car_name : `Car ${carId}`;
+  const name = await playerLabel(
+    env.DB,
+    guildId,
+    targetUserId,
+    targetUserId === invokerId ? displayName(invoker) : undefined,
+  );
+  const trackLabel = displayPair(
+    row.track_name,
+    row.layout_name,
+    'Unknown track',
+    'Unknown layout',
+  );
+  const carLabel = displayPair(row.car_name, row.car_class_name, 'Unknown car', 'Unknown class');
+
   return interactionMessage(
     [
-      `🏁 PB for <@${targetUserId}>`,
+      `🏁 PB for ${name}`,
       `${trackLabel} · ${carLabel}`,
       `Time: \`${formatLapTime(row.best_lap_time_ms)}\` · Achieved: ${row.achieved_at}`,
     ].join('\n'),
@@ -375,28 +637,37 @@ async function handlePb(interaction: Interaction, env: Env): Promise<Response> {
 
 async function handleLeaderboard(interaction: Interaction, env: Env): Promise<Response> {
   const guildId = requireGuild(interaction);
-  const options = interaction.data?.options;
-  const trackId = integerOption(options, 'track');
-  const layoutId = integerOption(options, 'layout');
-  const carId = integerOption(options, 'car');
   if (!guildId) return interactionMessage('Use this command inside a server.', true);
-  if (!isNonNegativeInteger(trackId) || !isNonNegativeInteger(layoutId) || !isNonNegativeInteger(carId)) {
-    return interactionMessage('Track, layout, and car must be non-negative integers.', true);
+
+  const options = interaction.data?.options;
+  const resolved = await resolveComboOptions(env.DB, options, {
+    requireTrack: true,
+    requireLayout: true,
+    requireCarOrClass: true,
+  });
+  if (resolved.error || !resolved.track || !resolved.layout) {
+    return interactionMessage(resolved.error ?? 'Choose a track and layout.', true);
   }
 
   const limit = clampLimit(integerOption(options, 'top'));
-  const rows = await getLeaderboard(env.DB, guildId, trackId, layoutId, carId, limit);
+  const rows = await getLeaderboard(
+    env.DB,
+    guildId,
+    resolved.track.id,
+    resolved.layout.id,
+    comboFilter(resolved),
+    limit,
+  );
   if (rows.length === 0) return interactionMessage('No personal bests for that combo yet.', true);
 
   const lines = rows.map((row, index) => {
-    const name = row.display_name
-      ? `${row.display_name} (<@${row.discord_user_id}>)`
-      : `<@${row.discord_user_id}>`;
+    const name = firstReadable('Unknown player', row.display_name);
     return `${String(index + 1).padStart(2, '0')}. ${name} — ${formatLapTime(row.best_lap_time_ms)}`;
   });
+  const scope = firstReadable('Unknown car', resolved.car?.label, resolved.carClass?.label);
 
   return interactionMessage(
-    `🏁 Leaderboard — track ${trackId} / layout ${layoutId} / car ${carId}\n\`\`\`\n${lines.join('\n')}\n\`\`\``,
+    `🏁 Leaderboard — ${resolved.layout.label} · ${scope}\n\`\`\`\n${lines.join('\n')}\n\`\`\``,
   );
 }
 
@@ -405,32 +676,33 @@ async function handleMyLaps(interaction: Interaction, env: Env): Promise<Respons
   const user = invokingUser(interaction);
   if (!guildId || !user) return interactionMessage('Use this command inside a server.', true);
 
-  const options = interaction.data?.options;
-  const trackId = integerOption(options, 'track');
-  const layoutId = integerOption(options, 'layout');
-  const carId = integerOption(options, 'car');
-  if (
-    (trackId !== undefined && !isNonNegativeInteger(trackId)) ||
-    (layoutId !== undefined && !isNonNegativeInteger(layoutId)) ||
-    (carId !== undefined && !isNonNegativeInteger(carId))
-  ) {
-    return interactionMessage('Filters must be non-negative integers.', true);
-  }
+  const resolved = await resolveComboOptions(env.DB, interaction.data?.options, {
+    requireTrack: false,
+    requireLayout: false,
+    requireCarOrClass: false,
+  });
+  if (resolved.error) return interactionMessage(resolved.error, true);
 
-  const limit = clampLimit(integerOption(options, 'limit'));
   const rows = await getRecentLaps(
     env.DB,
     guildId,
     user.id,
-    { trackId, layoutId, carId },
-    limit,
+    {
+      trackId: resolved.track?.id,
+      layoutId: resolved.layout?.id,
+      carId: resolved.car?.id,
+      classId: resolved.carClass?.id,
+    },
+    clampLimit(integerOption(interaction.data?.options, 'limit')),
   );
   if (rows.length === 0) return interactionMessage('No laps found for those filters.', true);
 
   const lines = rows.map((row) => {
     const flag = row.is_valid ? '✅' : '⚠️';
-    const session = row.session_type || 'session n/a';
-    return `${flag} ${formatLapTime(row.lap_time_ms)} · T${row.track_id}/L${row.layout_id} · C${row.car_id} · ${session} · ${row.recorded_at}`;
+    const session = firstReadable('session n/a', row.session_type);
+    const track = displayPair(row.track_name, row.layout_name, 'Unknown track', 'Unknown layout');
+    const car = displayPair(row.car_name, row.car_class_name, 'Unknown car', 'Unknown class');
+    return `${flag} ${formatLapTime(row.lap_time_ms)} · ${track} · ${car} · ${session} · ${row.recorded_at}`;
   });
 
   return interactionMessage(`Your recent laps:\n\`\`\`\n${lines.join('\n')}\n\`\`\``);
@@ -439,13 +711,22 @@ async function handleMyLaps(interaction: Interaction, env: Env): Promise<Respons
 async function handleTracks(interaction: Interaction, env: Env): Promise<Response> {
   const rows = await listTracks(env.DB);
   if (rows.length === 0) return interactionMessage('No tracks have been uploaded yet.', true);
-  const lines = rows.map((row) => `${row.track_id}/${row.layout_id} — ${row.name}`);
+  const lines = rows.map((row) =>
+    displayPair(row.name, row.layout_name, 'Unknown track', 'Unknown layout'),
+  );
   return interactionMessage(`Known tracks:\n\`\`\`\n${lines.join('\n')}\n\`\`\``);
 }
 
 async function handleCars(interaction: Interaction, env: Env): Promise<Response> {
   const rows = await listCars(env.DB);
   if (rows.length === 0) return interactionMessage('No cars have been uploaded yet.', true);
-  const lines = rows.map((row) => `${row.model_id}/${row.class_id} — ${row.name}`);
+  const lines = rows.map((row) => displayPair(row.name, row.class_name, 'Unknown car', 'Unknown class'));
   return interactionMessage(`Known cars:\n\`\`\`\n${lines.join('\n')}\n\`\`\``);
+}
+
+async function handleClasses(interaction: Interaction, env: Env): Promise<Response> {
+  const rows = await listCarClasses(env.DB);
+  if (rows.length === 0) return interactionMessage('No car classes have been uploaded yet.', true);
+  const lines = rows.map((row) => firstReadable('Unknown class', row.name));
+  return interactionMessage(`Known car classes:\n\`\`\`\n${lines.join('\n')}\n\`\`\``);
 }

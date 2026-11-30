@@ -12,9 +12,11 @@ export interface LapPayload {
   trackId: number;
   layoutId: number;
   trackName: string;
+  layoutName?: string;
   carId: number;
   carClassId: number;
   carName: string;
+  carClassName?: string;
   raceRoomUserId: number;
   playerName: string;
   lapTimeMs: number;
@@ -78,6 +80,7 @@ export interface InteractionOption {
   name: string;
   type: number;
   value?: string | number | boolean;
+  focused?: boolean;
   options?: InteractionOption[];
 }
 
@@ -125,9 +128,11 @@ export interface PbEmbedData {
   trackId: number;
   layoutId: number;
   trackName: string;
+  layoutName: string;
   carId: number;
   carClassId: number;
   carName: string;
+  carClassName: string;
   lapTimeMs: number;
   previousBestMs: number | null;
   deltaMs: number | null;

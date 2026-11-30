@@ -50,6 +50,12 @@ For databases created before editable announcements and leaderboard-only filteri
 npm run db:migrate:remote
 ```
 
+Databases upgraded from v1.0.2 also need the names/classes migration once. Apply it before deploying the updated Worker:
+
+```powershell
+npm run db:migrate:names:remote
+```
+
 If you are enabling the leaderboard-only rule on an existing database, back up D1 and then rebuild PBs from leaderboard laps only. Old rows have no game mode and are excluded:
 
 ```powershell
@@ -121,13 +127,16 @@ Editing is tracked per channel, Discord user, and track/layout/car combo. A new 
 | `/status` | Show link status and last upload |
 | `/disconnect` | Revoke future uploads without deleting history |
 | `/forgetme` | Revoke and delete all stored laps/PBs/consent records for that guild |
-| `/pb [track] [layout] [car] [user]` | Show a personal best (admin may query another user) |
-| `/leaderboard [track] [layout] [car] [top]` | Show top PBs for a track/car combination |
-| `/mylaps [track] [layout] [car] [limit]` | Show recent laps |
-| `/tracks` | List known tracks/layouts |
-| `/cars` | List known cars/classes |
+| `/pb [track] [layout] [car] [class] [user]` | Show a personal best for a car or class (admin may query another user) |
+| `/leaderboard [track] [layout] [car] [class] [top]` | Show top PBs for a car or class |
+| `/mylaps [track] [layout] [car] [class] [limit]` | Show recent laps |
+| `/tracks` | List known tracks and layouts |
+| `/cars` | List known cars and classes |
+| `/classes` | List known car classes |
 
-Track, layout, and car values are numeric RaceRoom IDs from the plugin. Autocomplete is populated from laps already recorded.
+Type part of a name instead of an ID, for example `track:bath layout:mountain car:m4` or `class:gt3`. Numeric IDs still work. Discord autocomplete suggests known names while you type; ambiguous text returns a short list instead of guessing. If both car and class are supplied, the car filter wins.
+
+PB embeds and command output show names only. Internal IDs are still stored for deduplication, PB keys, and announcement editing.
 
 The same bot instance can be invited to several Discord servers. Each server has its own announcement channels, users, consents, and PBs. Players can link one install of the plugin to several of those servers by adding multiple named tokens in the plugin settings; each lap is uploaded once per token.
 

@@ -15,6 +15,7 @@ describe('slash command definitions', () => {
       'mylaps',
       'tracks',
       'cars',
+      'classes',
     ]);
   });
 
@@ -32,9 +33,37 @@ describe('slash command definitions', () => {
     expect(settings?.options?.[1]?.options?.[0]?.max_value).toBe(20);
   });
 
-  it('uses integer, user, and channel option type numbers', () => {
+  it('uses autocomplete text options for names and integer options for limits', () => {
     const pb = commands.find((command) => command.name === 'pb');
-    expect(pb?.options?.[0]?.type).toBe(ApplicationCommandOptionType.Integer);
-    expect(pb?.options?.[3]?.type).toBe(ApplicationCommandOptionType.User);
+    expect(pb?.options?.map((option) => option.name)).toEqual([
+      'track',
+      'layout',
+      'car',
+      'class',
+      'user',
+    ]);
+    expect(pb?.options?.[0]?.type).toBe(ApplicationCommandOptionType.String);
+    expect(pb?.options?.[0]?.autocomplete).toBe(true);
+    expect(pb?.options?.[4]?.type).toBe(ApplicationCommandOptionType.User);
+
+    const leaderboard = commands.find((command) => command.name === 'leaderboard');
+    expect(leaderboard?.options?.map((option) => option.name)).toEqual([
+      'track',
+      'layout',
+      'car',
+      'class',
+      'top',
+    ]);
+    expect(leaderboard?.options?.[4]?.type).toBe(ApplicationCommandOptionType.Integer);
+
+    const mylaps = commands.find((command) => command.name === 'mylaps');
+    expect(mylaps?.options?.map((option) => option.name)).toEqual([
+      'track',
+      'layout',
+      'car',
+      'class',
+      'limit',
+    ]);
+    expect(mylaps?.options?.[3]?.autocomplete).toBe(true);
   });
 });
