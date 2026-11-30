@@ -128,7 +128,7 @@ Editing is tracked per channel, Discord user, and track/layout/car combo. A new 
 | `/disconnect` | Revoke future uploads without deleting history |
 | `/forgetme` | Revoke and delete all stored laps/PBs/consent records for that guild |
 | `/pb [track] [layout] [car] [class] [user]` | Show a personal best for a car or class (admin may query another user) |
-| `/leaderboard [track] [layout] [car] [class] [top]` | Show top PBs for a car or class |
+| `/leaderboard [track] [layout] [car] [class] [top]` | Show top PBs for a car or class, with the car and class used for each time |
 | `/mylaps [track] [layout] [car] [class] [limit]` | Show recent laps |
 | `/tracks` | List known tracks and layouts |
 | `/cars` | List known cars and classes |

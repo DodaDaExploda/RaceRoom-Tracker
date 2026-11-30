@@ -25,6 +25,8 @@ export interface LeaderboardRow {
   discord_user_id: string;
   display_name: string | null;
   best_lap_time_ms: number;
+  car_name: string | null;
+  car_class_name: string | null;
 }
 
 export interface RecentLapRow {
@@ -648,18 +650,31 @@ export async function getLeaderboard(
   const combo = comboClauses(filter);
   const params: Array<string | number> = [guildId, trackId, layoutId, ...combo.params, limit];
 
+  // Pick the car/class from the PB row that produced each driver's best time.
+  // A class leaderboard spans multiple cars, so a plain GROUP BY would lose that detail.
   return all<LeaderboardRow>(
     db
       .prepare(
-        `SELECT pb.discord_user_id,
-                COALESCE(u.display_name, u.player_name, le.player_name) AS display_name,
-                MIN(pb.best_lap_time_ms) AS best_lap_time_ms
-         FROM personal_bests pb
-         LEFT JOIN lap_events le ON le.id = pb.lap_event_id
-         LEFT JOIN users u ON u.guild_id = pb.guild_id AND u.discord_user_id = pb.discord_user_id
-         WHERE pb.guild_id = ? AND pb.track_id = ? AND pb.layout_id = ? AND ${combo.sql}
-         GROUP BY pb.discord_user_id,
-                  COALESCE(u.display_name, u.player_name, le.player_name)
+        `WITH ranked AS (
+           SELECT pb.discord_user_id,
+                  COALESCE(u.display_name, u.player_name, le.player_name) AS display_name,
+                  pb.best_lap_time_ms,
+                  COALESCE(c.name, 'Unknown car') AS car_name,
+                  COALESCE(c.class_name, le.car_class_name, 'Unknown class') AS car_class_name,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY pb.discord_user_id,
+                                 COALESCE(u.display_name, u.player_name, le.player_name)
+                    ORDER BY pb.best_lap_time_ms ASC, pb.lap_event_id ASC
+                  ) AS rn
+           FROM personal_bests pb
+           LEFT JOIN lap_events le ON le.id = pb.lap_event_id
+           LEFT JOIN users u ON u.guild_id = pb.guild_id AND u.discord_user_id = pb.discord_user_id
+           LEFT JOIN cars c ON c.model_id = pb.car_id AND c.class_id = le.car_class_id
+           WHERE pb.guild_id = ? AND pb.track_id = ? AND pb.layout_id = ? AND ${combo.sql}
+         )
+         SELECT discord_user_id, display_name, best_lap_time_ms, car_name, car_class_name
+         FROM ranked
+         WHERE rn = 1
          ORDER BY best_lap_time_ms ASC
          LIMIT ?`,
       )

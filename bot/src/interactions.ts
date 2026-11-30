@@ -20,7 +20,7 @@ import {
   upsertConnectedUser,
   upsertGuild,
 } from './db';
-import type { CarClassRow, CarRow, TrackRow } from './db';
+import type { CarClassRow, CarRow, LeaderboardRow, TrackRow } from './db';
 import { requireEnvValue } from './env';
 import { jsonResponse } from './http';
 import type { LookupCandidate, LookupResolution } from './lookup';
@@ -108,6 +108,13 @@ function displayPair(
   const first = firstReadable(primaryFallback, primary);
   const second = firstReadable(secondaryFallback, secondary);
   return second === secondaryFallback ? first : `${first} — ${second}`;
+}
+
+/** One leaderboard line: rank, driver, time, and the car/class used for that time. */
+export function formatLeaderboardEntry(index: number, row: LeaderboardRow): string {
+  const name = firstReadable('Unknown player', row.display_name);
+  const car = displayPair(row.car_name, row.car_class_name, 'Unknown car', 'Unknown class');
+  return `${String(index + 1).padStart(2, '0')}. ${name} — ${formatLapTime(row.best_lap_time_ms)} · ${car}`;
 }
 
 function trackCandidates(rows: TrackRow[]): LookupCandidate[] {
@@ -660,10 +667,7 @@ async function handleLeaderboard(interaction: Interaction, env: Env): Promise<Re
   );
   if (rows.length === 0) return interactionMessage('No personal bests for that combo yet.', true);
 
-  const lines = rows.map((row, index) => {
-    const name = firstReadable('Unknown player', row.display_name);
-    return `${String(index + 1).padStart(2, '0')}. ${name} — ${formatLapTime(row.best_lap_time_ms)}`;
-  });
+  const lines = rows.map((row, index) => formatLeaderboardEntry(index, row));
   const scope = firstReadable('Unknown car', resolved.car?.label, resolved.carClass?.label);
 
   return interactionMessage(
