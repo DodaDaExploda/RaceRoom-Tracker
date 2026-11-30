@@ -63,6 +63,7 @@
     <Reference Include="WindowsBase" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="GameModeFilter.cs" />
     <Compile Include="Json.cs" />
     <Compile Include="LapPayload.cs" />
     <Compile Include="LapUploader.cs" />

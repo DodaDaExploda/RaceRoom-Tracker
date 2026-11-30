@@ -56,12 +56,12 @@ msbuild plugin\SimHubLapTimer.Plugin.csproj /p:Configuration=Release
    | Bot Base URL | Your Worker URL, e.g. `https://simhub-laptimer-bot.<account>.workers.dev` |
    | Linked Discord servers | One named token per server, from Discord `/connect` |
    | Enabled | On |
-   | Prefer RaceRoom Shared Memory | On unless you have compatibility issues |
+   | Prefer RaceRoom Shared Memory | Required for leaderboard-only filtering |
    | Driver Override | Optional; overrides the reported driver name |
 
 6. Click **Add server**, paste the token from `/connect`, and type a name such as `Friends server`. Repeat for every Discord server you want to upload to.
 7. Click **Test all servers**. Each row should show an OK status.
-8. Start RaceRoom and complete a valid lap. The lap is uploaded once per configured server.
+8. Start RaceRoom and complete a valid **Leaderboard Challenge** lap. The lap is uploaded once per configured server. Other game modes are ignored.
 
 ## Multiple Discord servers
 
@@ -85,10 +85,10 @@ For each valid completed lap the plugin sends a small JSON event:
 - car ID/class ID and name
 - RaceRoom user ID and player name (when available)
 - lap time in milliseconds
-- session type
+- session type and RaceRoom game mode
 - recorded timestamp
 
-Invalid laps, replays, and spectator laps are ignored.
+Invalid laps, replays, spectator laps, and non-leaderboard game modes are ignored.
 
 ## Security note
 
@@ -99,5 +99,5 @@ Each link token grants this plugin permission to upload laps for one Discord use
 - **No laps appear**: confirm the game name is recognized as RaceRoom, the plugin is enabled, and at least one token is present and valid with `/status` in Discord.
 - **One server works but another does not**: check that server's row in **Test all servers**; a rejected token shows `FAIL (HTTP 401)`. Generate a new token with `/connect` in that server and replace it.
 - **Test connection fails**: check the Bot Base URL has no trailing path and that the Worker is deployed.
-- **Wrong driver name**: set `Driver Override`, or disable `Prefer RaceRoom Shared Memory` to use SimHub's normalized `PlayerName`.
+- **Wrong driver name**: set `Driver Override`. Keep RaceRoom shared memory enabled; leaderboard-only filtering needs it.
 - **Duplicate announcements should not happen**: laps are deduplicated by RaceRoom/SimHub lap ID.

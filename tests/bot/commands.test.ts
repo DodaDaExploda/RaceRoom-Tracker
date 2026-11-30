@@ -9,6 +9,7 @@ describe('slash command definitions', () => {
       'disconnect',
       'forgetme',
       'channels',
+      'settings',
       'pb',
       'leaderboard',
       'mylaps',
@@ -21,6 +22,14 @@ describe('slash command definitions', () => {
     const channels = commands.find((command) => command.name === 'channels');
     expect(channels?.options?.map((option) => option.name)).toEqual(['add', 'remove', 'list']);
     expect(channels?.options?.[0]?.options?.[0]?.type).toBe(ApplicationCommandOptionType.Channel);
+  });
+
+  it('uses admin-only settings subcommands for editing and window size', () => {
+    const settings = commands.find((command) => command.name === 'settings');
+    expect(settings?.default_member_permissions).toBe('32');
+    expect(settings?.options?.map((option) => option.name)).toEqual(['edit', 'window', 'show']);
+    expect(settings?.options?.[1]?.options?.[0]?.min_value).toBe(0);
+    expect(settings?.options?.[1]?.options?.[0]?.max_value).toBe(20);
   });
 
   it('uses integer, user, and channel option type numbers', () => {

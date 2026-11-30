@@ -1,10 +1,25 @@
-import { listAnnouncementChannels } from './db';
+import { chooseAnnouncementAction } from './announcements';
+import {
+  getGuildSettings,
+  getLatestAnnouncementPostNumber,
+  getTrackedAnnouncement,
+  insertAnnouncementPost,
+  listAnnouncementChannels,
+  touchTrackedAnnouncement,
+  upsertTrackedAnnouncement,
+} from './db';
 import { requireEnvValue } from './env';
 import { buildPbEmbed } from './embed';
-import type { Env, PbEmbedData } from './types';
+import type { Env, GuildSettings, PbEmbedData } from './types';
 
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const MAX_RETRY_DELAY_MS = 5_000;
+
+interface DiscordMessageResult {
+  ok: boolean;
+  status: number;
+  messageId?: string;
+}
 
 export async function discordApi(env: Env, path: string, init: RequestInit = {}): Promise<Response> {
   const token = requireEnvValue(env.DISCORD_BOT_TOKEN, 'DISCORD_BOT_TOKEN');
@@ -16,7 +31,10 @@ export async function discordApi(env: Env, path: string, init: RequestInit = {})
   return fetch(`${DISCORD_API_BASE}${normalizedPath}`, { ...init, headers });
 }
 
-/** Post a PB embed to every configured announcement channel. Never throws. */
+/**
+ * Announce a PB to every configured channel. Each channel independently decides
+ * whether to edit the tracked message or post a new one. Never throws.
+ */
 export async function postPbEmbed(env: Env, data: PbEmbedData): Promise<void> {
   try {
     const channels = await listAnnouncementChannels(env.DB, data.guildId);
@@ -25,40 +43,146 @@ export async function postPbEmbed(env: Env, data: PbEmbedData): Promise<void> {
       return;
     }
 
+    const settings = await getGuildSettings(env.DB, data.guildId);
     const body = JSON.stringify({ embeds: [buildPbEmbed(data)] });
-    const results = await Promise.allSettled(
-      channels.map((channelId) => postEmbedToChannel(env, channelId, body)),
-    );
 
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        console.error('Failed to post PB embed', result.reason);
-      }
+    for (const channelId of channels) {
+      await announceInChannel(env, data, channelId, body, settings);
     }
   } catch (error) {
-    console.error('Failed to post PB embed', error);
+    console.error('Failed to announce PB', error);
   }
 }
 
-async function postEmbedToChannel(env: Env, channelId: string, body: string): Promise<void> {
+async function announceInChannel(
+  env: Env,
+  data: PbEmbedData,
+  channelId: string,
+  body: string,
+  settings: GuildSettings,
+): Promise<void> {
+  try {
+    const tracked = await getTrackedAnnouncement(
+      env.DB,
+      data.guildId,
+      channelId,
+      data.discordUserId,
+      data.trackId,
+      data.layoutId,
+      data.carId,
+    );
+
+    if (tracked) {
+      const currentPostNumber = await getLatestAnnouncementPostNumber(
+        env.DB,
+        data.guildId,
+        channelId,
+      );
+      const action = chooseAnnouncementAction(settings, tracked, currentPostNumber);
+
+      if (action === 'edit') {
+        const path = `/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(tracked.message_id)}`;
+        const result = await sendDiscordMessage(env, path, 'PATCH', body);
+        if (result.ok) {
+          await touchTrackedAnnouncement(
+            env.DB,
+            data.guildId,
+            channelId,
+            data.discordUserId,
+            data.trackId,
+            data.layoutId,
+            data.carId,
+            data.lapId,
+          );
+          return;
+        }
+        console.error(
+          `Could not edit announcement in channel ${channelId} (${result.status}); posting a new message.`,
+        );
+      }
+    }
+
+    await postNewAnnouncement(env, data, channelId, body);
+  } catch (error) {
+    console.error(`Failed to announce PB in channel ${channelId}`, error);
+  }
+}
+
+async function postNewAnnouncement(
+  env: Env,
+  data: PbEmbedData,
+  channelId: string,
+  body: string,
+): Promise<void> {
   const path = `/channels/${encodeURIComponent(channelId)}/messages`;
-  let response = await discordApi(env, path, { method: 'POST', body });
+  const result = await sendDiscordMessage(env, path, 'POST', body);
+  if (!result.ok || !result.messageId) {
+    console.error(
+      `Discord announcement post failed for channel ${channelId}: ` +
+        `status=${result.status} messageId=${result.messageId ?? 'missing'}`,
+    );
+    return;
+  }
+
+  const postNumber = await insertAnnouncementPost(env.DB, {
+    guildId: data.guildId,
+    channelId,
+    discordUserId: data.discordUserId,
+    trackId: data.trackId,
+    layoutId: data.layoutId,
+    carId: data.carId,
+    messageId: result.messageId,
+    lapId: data.lapId,
+  });
+
+  await upsertTrackedAnnouncement(env.DB, {
+    guild_id: data.guildId,
+    channel_id: channelId,
+    discord_user_id: data.discordUserId,
+    track_id: data.trackId,
+    layout_id: data.layoutId,
+    car_id: data.carId,
+    message_id: result.messageId,
+    post_number: postNumber,
+    lap_id: data.lapId,
+    updated_at: null,
+  });
+}
+
+async function sendDiscordMessage(
+  env: Env,
+  path: string,
+  method: 'POST' | 'PATCH',
+  body: string,
+): Promise<DiscordMessageResult> {
+  let response = await discordApi(env, path, { method, body });
 
   if (response.status === 429) {
     const retryAfterMs = await readRetryAfterMs(response);
     if (retryAfterMs !== null) {
       await delay(retryAfterMs);
-      response = await discordApi(env, path, { method: 'POST', body });
+      response = await discordApi(env, path, { method, body });
     }
   }
 
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     console.error(
-      `Discord message post failed for channel ${channelId}: ` +
-        `${response.status} ${response.statusText} | response=${text} | request=${body}`,
+      `Discord message ${method} failed for ${path}: ` +
+        `${response.status} ${response.statusText} | response=${text}`,
     );
+    return { ok: false, status: response.status };
   }
+
+  let messageId: string | undefined;
+  try {
+    const payload = (await response.json()) as { id?: unknown };
+    if (typeof payload.id === 'string') messageId = payload.id;
+  } catch {
+    // EDIT responses are not needed; POST responses need id for tracking.
+  }
+
+  return { ok: true, status: response.status, messageId };
 }
 
 async function readRetryAfterMs(response: Response): Promise<number | null> {

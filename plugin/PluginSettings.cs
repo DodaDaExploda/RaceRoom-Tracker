@@ -62,6 +62,9 @@ namespace SimHubLapTimer.Plugin
             BotBaseUrl = (BotBaseUrl ?? "").Trim().TrimEnd('/');
             DriverOverride = DriverOverride ?? "";
 
+            // Leaderboard-only filtering needs R3E.Data.Shared.GameMode.
+            PreferRaceRoomSharedMemory = true;
+
             if (Tokens == null)
                 Tokens = new List<TokenProfile>();
 

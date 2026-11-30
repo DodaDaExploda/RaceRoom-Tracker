@@ -53,6 +53,18 @@ Production (after `database_id` is set):
 npm run db:init:remote
 ```
 
+Upgrading an existing database created before editable announcements / game-mode filtering requires the one-time migration instead:
+
+```powershell
+npm run db:migrate:remote
+```
+
+After enabling leaderboard-only uploads, back up D1 and rebuild PBs from allowed laps only:
+
+```powershell
+npm run db:rebuild-pbs:remote
+```
+
 ## Register slash commands
 
 Register globally, and optionally also to the guild given by `DISCORD_GUILD_ID` (guild commands update instantly):
@@ -86,9 +98,10 @@ Useful endpoints:
 ## Plugin flow
 
 1. A user runs `/connect` in a server and receives a one-time token (consent version `v1`). The token is only shown once.
-2. The user saves that token in the SimHub plugin. Each completed RaceRoom lap is sent as `POST /api/laps`.
-3. The Worker hashes the token with SHA-256, looks up the active user, deduplicates by `lapId`, updates the personal best if the lap is faster, and posts an embed to every channel configured with `/channels add`.
-4. `/disconnect` revokes the token but keeps history. `/forgetme` deletes the link and all stored laps, PBs, and consent records.
+2. The user saves that token in the SimHub plugin. Each completed RaceRoom leaderboard challenge lap is sent as `POST /api/laps`.
+3. The Worker hashes the token with SHA-256, looks up the active user, deduplicates by `lapId`, updates the personal best if the lap is faster, and posts or edits an embed in every channel configured with `/channels add`.
+4. Admins control message editing with `/settings edit` and `/settings window`.
+5. `/disconnect` revokes the token but keeps history. `/forgetme` deletes the link and all stored laps, PBs, consent records, and announcement tracking for that user.
 
 ## Development checks
 

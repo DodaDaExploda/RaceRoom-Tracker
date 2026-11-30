@@ -19,6 +19,7 @@ namespace SimHubLapTimer.Plugin
         public string DriverName { get; set; }
         public string TrackName { get; set; }
         public string SessionName { get; set; }
+        public int GameMode { get; set; }
         public int CompletedLaps { get; set; }
         public int PrevLapValid { get; set; }
         public float LapTimePreviousSelf { get; set; }
@@ -58,6 +59,7 @@ namespace SimHubLapTimer.Plugin
                 DriverName = DecodeFixedString(shared.VehicleInfo.Name),
                 TrackName = DecodeFixedString(shared.TrackName),
                 SessionName = GetSessionName(shared.SessionType),
+                GameMode = shared.GameMode,
                 CompletedLaps = shared.CompletedLaps,
                 PrevLapValid = shared.PrevLapValid,
                 LapTimePreviousSelf = shared.LapTimePreviousSelf

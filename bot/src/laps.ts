@@ -62,6 +62,7 @@ export function isValidLapPayload(value: unknown): value is LapPayload {
   }
 
   if (value.isValid !== true) return false;
+  if (value.gameMode !== undefined && typeof value.gameMode !== 'string') return false;
   if (typeof value.recordedAt !== 'string' || !Number.isFinite(Date.parse(value.recordedAt))) {
     return false;
   }
@@ -178,6 +179,7 @@ export async function handleLapIngestion(
           previousBestMs: outcome.previousBestMs,
           deltaMs: outcome.deltaMs,
           sessionType: payload.sessionType,
+          gameMode: payload.gameMode,
           playerName: payload.playerName,
           raceRoomUserId: payload.raceRoomUserId,
           recordedAt: payload.recordedAt,

@@ -31,6 +31,8 @@ namespace SimHubLapTimer.Plugin.Tests
         {
             TestLegacyMigration();
             TestNormalizeAddsIdsAndNames();
+            TestGameModeFilter();
+            TestGameModePayload();
             await TestTwoTokensAndRemovalAsync().ConfigureAwait(false);
         }
 
@@ -131,6 +133,25 @@ namespace SimHubLapTimer.Plugin.Tests
             }
         }
 
+        private static void TestGameModeFilter()
+        {
+            Check(GameModeFilter.IsAllowed(GameModeFilter.LeaderboardChallenge),
+                "LeaderboardChallenge is allowed");
+            Check(!GameModeFilter.IsAllowed(0), "TrackTest is excluded");
+            Check(!GameModeFilter.IsAllowed(3), "SingleRace is excluded");
+            Check(!GameModeFilter.IsAllowed(5), "Multiplayer is excluded");
+            Check(!GameModeFilter.IsAllowed(7), "TryBeforeYouBuy is excluded");
+            Check(!GameModeFilter.IsAllowed(-1), "Unavailable is excluded");
+            Check(GameModeFilter.Name(1) == "LeaderboardChallenge", "game mode name is readable");
+        }
+
+        private static void TestGameModePayload()
+        {
+            var payload = MakePayload("33333333-3333-3333-3333-333333333333", 48000);
+            Check(payload.ToJson().Contains("\"gameMode\":\"LeaderboardChallenge\""),
+                "payload includes leaderboard game mode");
+        }
+
         private static LapPayload MakePayload(string id, int lapTimeMs)
         {
             return new LapPayload
@@ -146,7 +167,8 @@ namespace SimHubLapTimer.Plugin.Tests
                 playerName = "Tester",
                 lapTimeMs = lapTimeMs,
                 isValid = true,
-                sessionType = "Race",
+                sessionType = "Qualify",
+                gameMode = "LeaderboardChallenge",
                 recordedAt = "2026-11-30T12:00:00.000Z"
             };
         }

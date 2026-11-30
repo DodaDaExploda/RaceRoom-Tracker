@@ -106,6 +106,40 @@ export const commands: CommandDefinition[] = [
     ],
   },
   {
+    name: 'settings',
+    description: 'Configure how PB announcements are edited',
+    default_member_permissions: '32',
+    dm_permission: false,
+    options: [
+      {
+        name: 'edit',
+        description: 'Enable or disable editing previous PB messages',
+        type: ApplicationCommandOptionType.Subcommand,
+        options: [
+          {
+            name: 'mode',
+            description: 'on or off',
+            type: ApplicationCommandOptionType.String,
+            required: true,
+          },
+        ],
+      },
+      {
+        name: 'window',
+        description: 'Set how many new posts may appear before editing stops',
+        type: ApplicationCommandOptionType.Subcommand,
+        options: [
+          integer('count', 'New posts allowed (0-20; 0 always posts new)', true, { min: 0, max: 20 }),
+        ],
+      },
+      {
+        name: 'show',
+        description: 'Show current announcement settings',
+        type: ApplicationCommandOptionType.Subcommand,
+      },
+    ],
+  },
+  {
     name: 'pb',
     description: 'Show a personal best for a track/layout/car combo',
     dm_permission: false,

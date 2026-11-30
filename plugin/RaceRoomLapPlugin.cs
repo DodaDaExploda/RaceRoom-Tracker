@@ -165,6 +165,20 @@ namespace SimHubLapTimer.Plugin
 
                 RaceRoomSnapshot snapshot = RaceRoomDataReader.TryRead(rawData, Settings.PreferRaceRoomSharedMemory);
 
+                // PB uploads are leaderboard-only. Without shared memory we cannot prove
+                // the game mode, so skip rather than guess.
+                if (snapshot == null)
+                {
+                    LogSkip("RaceRoom shared-memory GameMode unavailable");
+                    return;
+                }
+                if (!GameModeFilter.IsAllowed(snapshot.GameMode))
+                {
+                    LogSkip("excluded RaceRoom game mode: " + GameModeFilter.Name(snapshot.GameMode) +
+                            " (" + snapshot.GameMode.ToString(CultureInfo.InvariantCulture) + ")");
+                    return;
+                }
+
                 int queueLimit = Settings.MaxQueueSize < 1 ? 100 : Settings.MaxQueueSize;
                 int processedLimit = Math.Max(200, queueLimit * 2);
 
@@ -315,6 +329,7 @@ namespace SimHubLapTimer.Plugin
                 lapTimeMs = (int)Math.Round(lapMs, MidpointRounding.AwayFromZero),
                 isValid = true, // invalid laps are filtered out before a payload is built
                 sessionType = sessionType,
+                gameMode = GameModeFilter.Name(rr == null ? GameModeFilter.LeaderboardChallenge : rr.GameMode),
                 recordedAt = FormatUtc(entry.RecordedAt)
             };
         }

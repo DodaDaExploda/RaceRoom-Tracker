@@ -20,6 +20,8 @@ export interface LapPayload {
   lapTimeMs: number;
   isValid: boolean;
   sessionType: string;
+  /** Metadata only. The plugin enforces the leaderboard-only upload rule. */
+  gameMode?: string;
   recordedAt: string;
 }
 
@@ -35,6 +37,35 @@ export interface LinkedUser {
   consent_accepted_at: string;
   revoked_at: string | null;
   last_upload_at: string | null;
+}
+
+export interface GuildSettings {
+  edit_enabled: boolean;
+  edit_window: number;
+}
+
+export interface TrackedAnnouncement {
+  guild_id: string;
+  channel_id: string;
+  discord_user_id: string;
+  track_id: number;
+  layout_id: number;
+  car_id: number;
+  message_id: string;
+  post_number: number;
+  lap_id: string;
+  updated_at: string | null;
+}
+
+export interface AnnouncementPostData {
+  guildId: string;
+  channelId: string;
+  discordUserId: string;
+  trackId: number;
+  layoutId: number;
+  carId: number;
+  messageId: string;
+  lapId: string;
 }
 
 export interface DiscordUser {
@@ -101,6 +132,7 @@ export interface PbEmbedData {
   previousBestMs: number | null;
   deltaMs: number | null;
   sessionType: string;
+  gameMode?: string;
   playerName: string;
   raceRoomUserId: number;
   recordedAt: string;

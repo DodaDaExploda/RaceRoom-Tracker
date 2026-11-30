@@ -12,14 +12,15 @@ Each Server or Server Admin runs their own bot instance: nothing is shared betwe
 - Uploads: one small `POST /api/laps` per valid completed lap **per linked server**; no batching.
 - Consent: users run `/connect`, review the consent text, and paste a one-time link token into the plugin.
 - Multi-server: one plugin install can hold several named tokens. Add, rename, or remove them at any time.
-- Announcements: rich embeds only; no screenshots, files, or replay uploads.
+- Announcements: rich embeds only; no screenshots, files, or replay uploads. Admins can allow the bot to edit a user's previous PB message instead of posting a new one.
+- Session filter: only RaceRoom **Leaderboard Challenge** laps are uploaded; race, test drive, track day and AI sessions are ignored.
 
 ```text
 RaceRoom -> SimHub plugin (one Bot Base URL, N named tokens)
           -> HTTPS POST /api/laps once per token with Bearer link token
           -> Worker verifies consent, stores lap in D1 (isolated by guild_id)
           -> Worker updates PB for (user, track/layout, car)
-          -> Worker posts an embed to configured Discord channel(s)
+          -> Worker posts or edits an embed in configured Discord channel(s)
 ```
 
 All tokens must be from the same Worker URL. Discord data stays isolated per server, so the same
@@ -34,7 +35,7 @@ lap can update separate PBs in each linked server.
    - **Bot Base URL**: the Worker URL provided by the server admin
    - **Linked Discord servers**: click **Add server** for each `/connect` token, and give each one a name you recognise
    - **Enabled**: on
-5. Click **Test all servers**, then drive a valid RaceRoom lap. Each configured server receives the lap.
+5. Click **Test all servers**, then drive a valid RaceRoom **Leaderboard Challenge** lap. Each configured server receives the lap. Other RaceRoom game modes are ignored.
 
 See [docs/install-plugin.md](docs/install-plugin.md) for details.
 
@@ -61,7 +62,7 @@ dist/     Published plugin DLL for Releases
 
 ## Development checks
 
-Build `tests/plugin/SimHubLapTimer.Plugin.Tests.csproj` and run the resulting `.exe` to check token migration and multi-server upload behavior. See [multi-server testing](docs/multiserver-testing.md).
+Build `tests/plugin/SimHubLapTimer.Plugin.Tests.csproj` and run the resulting `.exe` to check token migration, multi-server upload behavior, and leaderboard-only mode filtering. See [multi-server testing](docs/multiserver-testing.md).
 
 ```powershell
 cd bot

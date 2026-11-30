@@ -4,7 +4,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="12">
             <TextBlock Text="RaceRoom lap uploader" FontSize="16" FontWeight="Bold" Margin="0,0,0,8" />
-            <TextBlock Text="Completed valid laps are posted to {base URL}/api/laps, once per linked server. Replay, spectator and paused sessions are ignored."
+            <TextBlock Text="Completed valid laps from RaceRoom leaderboard challenges are posted to {base URL}/api/laps, once per linked server. Replay, spectator, paused and other game modes are ignored."
                        TextWrapping="Wrap" Margin="0,0,0,10" />
 
             <TextBlock Text="Bot base URL" Margin="0,4,0,2" />
@@ -19,7 +19,7 @@
             </StackPanel>
 
             <CheckBox x:Name="EnabledCheckBox" Content="Enabled" Margin="0,12,0,0" Click="SettingsField_Click" />
-            <CheckBox x:Name="PreferSharedCheckBox" Content="Prefer RaceRoom shared memory (RREReader)" Margin="0,6,0,0" Click="SettingsField_Click" />
+            <CheckBox x:Name="PreferSharedCheckBox" Content="Use RaceRoom shared memory (required for leaderboard-only filtering)" Margin="0,6,0,0" Click="SettingsField_Click" />
 
             <TextBlock Text="Driver override (optional)" Margin="0,12,0,2" />
             <TextBox x:Name="DriverOverrideTextBox" LostFocus="SettingsField_LostFocus" />

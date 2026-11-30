@@ -1,4 +1,11 @@
-import type { LapPayload, LinkedUser } from './types';
+import { normalizeGuildSettings } from './announcements';
+import type {
+  AnnouncementPostData,
+  GuildSettings,
+  LapPayload,
+  LinkedUser,
+  TrackedAnnouncement,
+} from './types';
 
 export interface ExistingPb {
   best_lap_time_ms: number;
@@ -78,6 +85,7 @@ function readChanges(result: D1Result): number {
 
 export async function upsertGuild(db: D1Database, guildId: string): Promise<void> {
   await run(db.prepare('INSERT OR IGNORE INTO guilds (guild_id) VALUES (?)').bind(guildId));
+  await run(db.prepare('INSERT OR IGNORE INTO guild_settings (guild_id) VALUES (?)').bind(guildId));
 }
 
 export async function findUserByToken(db: D1Database, tokenHash: string): Promise<LinkedUser | null> {
@@ -151,6 +159,8 @@ export async function deleteUserData(
   discordUserId: string,
 ): Promise<void> {
   const statements = [
+    'DELETE FROM pb_announcements WHERE guild_id = ? AND discord_user_id = ?',
+    'DELETE FROM announcement_posts WHERE guild_id = ? AND discord_user_id = ?',
     'DELETE FROM personal_bests WHERE guild_id = ? AND discord_user_id = ?',
     'DELETE FROM lap_events WHERE guild_id = ? AND discord_user_id = ?',
     'DELETE FROM consent_events WHERE guild_id = ? AND discord_user_id = ?',
@@ -212,6 +222,181 @@ export async function removeAnnouncementChannel(
       .prepare('DELETE FROM announcement_channels WHERE guild_id = ? AND channel_id = ?')
       .bind(guildId, channelId),
   );
+  await run(
+    db
+      .prepare('DELETE FROM pb_announcements WHERE guild_id = ? AND channel_id = ?')
+      .bind(guildId, channelId),
+  );
+  await run(
+    db
+      .prepare('DELETE FROM announcement_posts WHERE guild_id = ? AND channel_id = ?')
+      .bind(guildId, channelId),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Guild announcement settings
+// ---------------------------------------------------------------------------
+
+export async function getGuildSettings(db: D1Database, guildId: string): Promise<GuildSettings> {
+  const row = await first<{ edit_enabled: unknown; edit_window: unknown }>(
+    db.prepare('SELECT edit_enabled, edit_window FROM guild_settings WHERE guild_id = ? LIMIT 1').bind(guildId),
+  );
+  return normalizeGuildSettings(row);
+}
+
+export async function setEditEnabled(
+  db: D1Database,
+  guildId: string,
+  enabled: boolean,
+): Promise<void> {
+  await run(
+    db
+      .prepare(
+        `INSERT INTO guild_settings (guild_id, edit_enabled, edit_window)
+         VALUES (?, ?, 3)
+         ON CONFLICT(guild_id) DO UPDATE SET edit_enabled = excluded.edit_enabled`,
+      )
+      .bind(guildId, enabled ? 1 : 0),
+  );
+}
+
+export async function setEditWindow(
+  db: D1Database,
+  guildId: string,
+  window: number,
+): Promise<void> {
+  await run(
+    db
+      .prepare(
+        `INSERT INTO guild_settings (guild_id, edit_enabled, edit_window)
+         VALUES (?, 1, ?)
+         ON CONFLICT(guild_id) DO UPDATE SET edit_window = excluded.edit_window`,
+      )
+      .bind(guildId, window),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Announcement tracking
+// ---------------------------------------------------------------------------
+
+export async function getLatestAnnouncementPostNumber(
+  db: D1Database,
+  guildId: string,
+  channelId: string,
+): Promise<number> {
+  const row = await first<{ post_number: number }>(
+    db
+      .prepare(
+        `SELECT post_number FROM announcement_posts
+         WHERE guild_id = ? AND channel_id = ?
+         ORDER BY post_number DESC LIMIT 1`,
+      )
+      .bind(guildId, channelId),
+  );
+  return row && Number.isFinite(row.post_number) ? row.post_number : 0;
+}
+
+export async function insertAnnouncementPost(
+  db: D1Database,
+  data: AnnouncementPostData,
+): Promise<number> {
+  const postNumber = (await getLatestAnnouncementPostNumber(db, data.guildId, data.channelId)) + 1;
+  await run(
+    db
+      .prepare(
+        `INSERT INTO announcement_posts (
+           guild_id, channel_id, post_number, message_id, discord_user_id, lap_id
+         ) VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        data.guildId,
+        data.channelId,
+        postNumber,
+        data.messageId,
+        data.discordUserId,
+        data.lapId,
+      ),
+  );
+  return postNumber;
+}
+
+export async function getTrackedAnnouncement(
+  db: D1Database,
+  guildId: string,
+  channelId: string,
+  discordUserId: string,
+  trackId: number,
+  layoutId: number,
+  carId: number,
+): Promise<TrackedAnnouncement | null> {
+  return first<TrackedAnnouncement>(
+    db
+      .prepare(
+        `SELECT guild_id, channel_id, discord_user_id, track_id, layout_id, car_id,
+                message_id, post_number, lap_id, updated_at
+         FROM pb_announcements
+         WHERE guild_id = ? AND channel_id = ? AND discord_user_id = ?
+           AND track_id = ? AND layout_id = ? AND car_id = ?
+         LIMIT 1`,
+      )
+      .bind(guildId, channelId, discordUserId, trackId, layoutId, carId),
+  );
+}
+
+export async function upsertTrackedAnnouncement(
+  db: D1Database,
+  data: TrackedAnnouncement,
+): Promise<void> {
+  await run(
+    db
+      .prepare(
+        `INSERT INTO pb_announcements (
+           guild_id, channel_id, discord_user_id, track_id, layout_id, car_id,
+           message_id, post_number, lap_id, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(guild_id, channel_id, discord_user_id, track_id, layout_id, car_id) DO UPDATE SET
+           message_id = excluded.message_id,
+           post_number = excluded.post_number,
+           lap_id = excluded.lap_id,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(
+        data.guild_id,
+        data.channel_id,
+        data.discord_user_id,
+        data.track_id,
+        data.layout_id,
+        data.car_id,
+        data.message_id,
+        data.post_number,
+        data.lap_id,
+        data.updated_at,
+      ),
+  );
+}
+
+export async function touchTrackedAnnouncement(
+  db: D1Database,
+  guildId: string,
+  channelId: string,
+  discordUserId: string,
+  trackId: number,
+  layoutId: number,
+  carId: number,
+  lapId: string,
+): Promise<void> {
+  await run(
+    db
+      .prepare(
+        `UPDATE pb_announcements
+         SET lap_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE guild_id = ? AND channel_id = ? AND discord_user_id = ?
+           AND track_id = ? AND layout_id = ? AND car_id = ?`,
+      )
+      .bind(lapId, guildId, channelId, discordUserId, trackId, layoutId, carId),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -261,9 +446,9 @@ export async function insertLapEvent(
       .prepare(
         `INSERT OR IGNORE INTO lap_events (
            guild_id, discord_user_id, lap_id, track_id, layout_id, car_id,
-           car_class_id, lap_time_ms, is_valid, session_type, player_name,
+           car_class_id, lap_time_ms, is_valid, session_type, game_mode, player_name,
            race_room_user_id, recorded_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         guildId,
@@ -276,6 +461,7 @@ export async function insertLapEvent(
         payload.lapTimeMs,
         1,
         payload.sessionType,
+        payload.gameMode ?? null,
         payload.playerName,
         payload.raceRoomUserId,
         payload.recordedAt,

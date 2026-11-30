@@ -31,6 +31,9 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="SimHubLoggingStub.cs" />
+    <Compile Include="..\..\plugin\GameModeFilter.cs">
+      <Link>GameModeFilter.cs</Link>
+    </Compile>
     <Compile Include="..\..\plugin\Json.cs">
       <Link>Json.cs</Link>
     </Compile>

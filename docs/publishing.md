@@ -17,7 +17,7 @@ This repository contains source and a `dist/` folder for the compiled SimHub plu
 
    Placeholder strings such as `https://<your-worker>.workers.dev` are expected. Real URLs, tokens, guild IDs, and database IDs are not.
 
-5. Run the plugin checks (build and execute `tests/plugin/SimHubLapTimer.Plugin.Tests.exe`). This verifies legacy-token migration and that one lap produces one POST per token. See [multi-server testing](multiserver-testing.md).
+5. Run the plugin checks (build and execute `tests/plugin/SimHubLapTimer.Plugin.Tests.exe`). This verifies legacy-token migration, one lap producing one POST per token, and leaderboard-only game-mode filtering. See [multi-server testing](multiserver-testing.md).
 6. Run the Worker checks:
 
    ```powershell

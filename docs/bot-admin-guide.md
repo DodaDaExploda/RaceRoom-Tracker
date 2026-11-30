@@ -44,6 +44,18 @@ Apply the schema:
 npm run db:init:remote
 ```
 
+For databases created before editable announcements and leaderboard-only filtering, run the one-time migration instead (do not run it twice). Apply it **before deploying the updated Worker**, otherwise lap uploads will fail because the new code expects the `game_mode` column:
+
+```powershell
+npm run db:migrate:remote
+```
+
+If you are enabling the leaderboard-only rule on an existing database, back up D1 and then rebuild PBs from leaderboard laps only. Old rows have no game mode and are excluded:
+
+```powershell
+npm run db:rebuild-pbs:remote
+```
+
 Set the bot token as a secret:
 
 ```powershell
@@ -91,6 +103,16 @@ Commands:
 | `/channels remove <#channel>` | Remove an announcement channel (admin only) |
 | `/channels list` | List configured channels |
 
+Admins can control whether new PBs edit an existing announcement or create a new message:
+
+| Command | Purpose |
+| --- | --- |
+| `/settings edit <on\|off>` | Enable or disable editing previous PB messages (default on) |
+| `/settings window <0-20>` | New PB posts allowed before editing stops (default 3; 0 always posts new) |
+| `/settings show` | Show current settings |
+
+Editing is tracked per channel, Discord user, and track/layout/car combo. A new post in that channel counts toward the window; an edit does not. If a stored message was deleted, the bot posts a new one.
+
 ## 5. User commands
 
 | Command | Purpose |
@@ -108,6 +130,8 @@ Commands:
 Track, layout, and car values are numeric RaceRoom IDs from the plugin. Autocomplete is populated from laps already recorded.
 
 The same bot instance can be invited to several Discord servers. Each server has its own announcement channels, users, consents, and PBs. Players can link one install of the plugin to several of those servers by adding multiple named tokens in the plugin settings; each lap is uploaded once per token.
+
+The current plugin uploads only RaceRoom **Leaderboard Challenge** laps. Race, test drive, track day, AI, and multiplayer laps are ignored before they reach the Worker.
 
 ## 6. Backups
 

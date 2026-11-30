@@ -1,8 +1,10 @@
+import { MAX_EDIT_WINDOW, MIN_EDIT_WINDOW } from './announcements';
 import { generateLinkToken, sha256Hex, verifyDiscordSignature } from './auth';
 import {
   addAnnouncementChannel,
   deleteUserData,
   findUserByDiscord,
+  getGuildSettings,
   getLeaderboard,
   getPbForUser,
   getRecentLaps,
@@ -12,6 +14,8 @@ import {
   listTracks,
   removeAnnouncementChannel,
   revokeUser,
+  setEditEnabled,
+  setEditWindow,
   upsertConnectedUser,
   upsertGuild,
 } from './db';
@@ -142,6 +146,8 @@ async function dispatchCommand(interaction: Interaction, env: Env): Promise<Resp
       return handleForgetMe(interaction, env);
     case 'channels':
       return handleChannels(interaction, env);
+    case 'settings':
+      return handleSettings(interaction, env);
     case 'pb':
       return handlePb(interaction, env);
     case 'leaderboard':
@@ -280,6 +286,56 @@ async function handleChannels(interaction: Interaction, env: Env): Promise<Respo
 
   await removeAnnouncementChannel(env.DB, guildId, channelId);
   return interactionMessage(`Removed <#${channelId}> from announcement channels.`);
+}
+
+async function handleSettings(interaction: Interaction, env: Env): Promise<Response> {
+  const guildId = requireGuild(interaction);
+  if (!guildId) return interactionMessage('Use this command inside a server.', true);
+  if (!hasManageGuild(interaction)) return adminDenied();
+
+  const subcommand = interaction.data?.options?.[0];
+  const action = subcommand?.name ?? 'show';
+
+  await upsertGuild(env.DB, guildId);
+
+  if (action === 'edit') {
+    const mode = stringOption(subcommand?.options, 'mode')?.toLowerCase();
+    if (mode !== 'on' && mode !== 'off') {
+      return interactionMessage('Mode must be `on` or `off`.', true);
+    }
+    await setEditEnabled(env.DB, guildId, mode === 'on');
+    return interactionMessage(`PB message editing is now **${mode}**.`);
+  }
+
+  if (action === 'window') {
+    const count = integerOption(subcommand?.options, 'count');
+    if (
+      count === undefined ||
+      count < MIN_EDIT_WINDOW ||
+      count > MAX_EDIT_WINDOW
+    ) {
+      return interactionMessage(`Window must be between ${MIN_EDIT_WINDOW} and ${MAX_EDIT_WINDOW}.`, true);
+    }
+    await setEditWindow(env.DB, guildId, count);
+    return interactionMessage(
+      count === 0
+        ? 'Editing is disabled by the window; every PB will be a new message.'
+        : `Up to ${count} new post(s) may appear before editing stops.`,
+    );
+  }
+
+  if (action === 'show') {
+    const settings = await getGuildSettings(env.DB, guildId);
+    return interactionMessage(
+      [
+        'Announcement settings:',
+        `Editing: **${settings.edit_enabled ? 'on' : 'off'}**`,
+        `New-post window: **${settings.edit_window}**`,
+      ].join('\n'),
+    );
+  }
+
+  return interactionMessage('Unknown settings subcommand.', true);
 }
 
 async function handlePb(interaction: Interaction, env: Env): Promise<Response> {

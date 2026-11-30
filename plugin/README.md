@@ -10,9 +10,9 @@ copies `SimHubLapTimer.Plugin.dll` / `.pdb` into the SimHub install folder after
 2. Start SimHub with RaceRoom; the plugin appears as **SimHub Lap Timer**.
 3. In plugin settings, set:
    - **Bot base URL** — Cloudflare Worker origin (no trailing `/api/laps`).
-   - **Link token** — bearer token issued by the bot.
+   - **Linked Discord servers** — one named bearer token per server, issued by the bot's `/connect`.
    - Optionally a **Driver override** and queue/timeout values.
-4. Use **Test connection** to `GET {base}/health`, or trigger the SimHub action
+4. Use **Test all servers** to check `GET {base}/health` for each token, or trigger the SimHub action
    `TestConnection`.
 
 ## Behaviour
@@ -22,8 +22,9 @@ copies `SimHubLapTimer.Plugin.dll` / `.pdb` into the SimHub install folder after
 - Completed laps come from `GameData.NewData.SessionLapHistory`. Only entries with
   `IsValid == true` are uploaded, deduplicated by `LapId` (with a deterministic MD5
   fallback when SimHub supplies `Guid.Empty`).
-- When available, raw `R3E.Data.Shared` values are preferred for IDs, names and
-  session type; otherwise normalized SimHub fields are used.
+- Only `R3E.Data.Shared` game mode `LeaderboardChallenge` (1) is accepted. Race,
+  test drive, track day, AI, and multiplayer sessions are ignored before upload.
+- Raw `R3E.Data.Shared` values are required for game mode, IDs, names and session type.
 - `DataUpdate` only enqueues. HTTP POSTs, retries and status updates run on a
   background task. Retries: initial attempt + 3 retries after 250/500/1000 ms.
 - No Discord token and no file uploads live in the plugin.
@@ -43,7 +44,8 @@ copies `SimHubLapTimer.Plugin.dll` / `.pdb` into the SimHub install folder after
   "playerName": "DriverName",
   "lapTimeMs": 91234,
   "isValid": true,
-  "sessionType": "Race",
+  "sessionType": "Qualify",
+  "gameMode": "LeaderboardChallenge",
   "recordedAt": "2026-11-29T12:34:56.000Z"
 }
 ```

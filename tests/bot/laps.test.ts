@@ -13,7 +13,8 @@ const validPayload = {
   playerName: 'Driver One',
   lapTimeMs: 91_234,
   isValid: true,
-  sessionType: 'Race',
+  sessionType: 'Qualify',
+  gameMode: 'LeaderboardChallenge',
   recordedAt: '2026-11-29T12:00:00.000Z',
 };
 
@@ -32,6 +33,7 @@ describe('isValidLapPayload', () => {
     { label: 'invalid lap', payload: { ...validPayload, isValid: false } },
     { label: 'unparseable timestamp', payload: { ...validPayload, recordedAt: 'not-a-date' } },
     { label: 'wrong text type', payload: { ...validPayload, playerName: 42 } },
+    { label: 'game mode is not a string', payload: { ...validPayload, gameMode: 1 } },
     { label: 'null value', payload: null },
     { label: 'array value', payload: [] },
   ])('rejects $label', ({ payload }) => {

@@ -21,6 +21,7 @@ namespace SimHubLapTimer.Plugin
         public int lapTimeMs { get; set; }
         public bool isValid { get; set; }
         public string sessionType { get; set; }
+        public string gameMode { get; set; }
         public string recordedAt { get; set; }
 
         public string ToJson()
@@ -39,6 +40,7 @@ namespace SimHubLapTimer.Plugin
             sb.Append(",\"lapTimeMs\":").Append(Json.Number(lapTimeMs));
             sb.Append(",\"isValid\":").Append(Json.Bool(isValid));
             sb.Append(",\"sessionType\":").Append(Json.String(sessionType));
+            sb.Append(",\"gameMode\":").Append(Json.String(gameMode ?? "Unknown"));
             sb.Append(",\"recordedAt\":").Append(Json.String(recordedAt));
             sb.Append('}');
             return sb.ToString();

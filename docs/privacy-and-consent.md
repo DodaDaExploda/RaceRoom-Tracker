@@ -4,7 +4,7 @@ Users must explicitly opt in before any lap data is uploaded. This happens with 
 
 ## Consent text (v1)
 
-> I agree that my RaceRoom lap times and related details (Discord user ID and display name, RaceRoom user ID and player name, track/layout, car/class, session type, lap times, and timestamps) may be stored by this bot and posted in the Discord server where I run `/connect`. I can revoke this later with `/disconnect` or delete my stored data with `/forgetme`.
+> I agree that my RaceRoom lap times and related details (Discord user ID and display name, RaceRoom user ID and player name, track/layout, car/class, session type, game mode, lap times, and timestamps) may be stored by this bot and posted in the Discord server where I run `/connect`. The bot may keep the Discord message ID of my PB announcement so it can edit that message instead of posting a new one. I can revoke this later with `/disconnect` or delete my stored data with `/forgetme`.
 
 The bot records the consent version and acceptance time. Every upload checks that consent is still active.
 
@@ -24,10 +24,10 @@ For each valid lap:
 - Track ID, layout ID, and display name
 - Car ID, class ID, and display name
 - Lap time in milliseconds
-- Session type
+- Session type and RaceRoom game mode
 - Recorded timestamp
 
-Personal bests are stored per Discord user, track/layout, and car. Tracks and cars are stored once in small lookup tables.
+Personal bests are stored per Discord user, track/layout, and car. Tracks and cars are stored once in small lookup tables. The bot also stores Discord announcement message IDs per channel, user, and combo so admins can enable message editing.
 
 ## Revoking and deleting
 
