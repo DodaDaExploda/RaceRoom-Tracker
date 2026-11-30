@@ -36,10 +36,12 @@ Personal bests are stored per Discord user, track/layout, and car. Tracks and ca
 
 ## Plugin token storage
 
-The plugin stores the link token locally in SimHub plugin settings. Treat it like a password. If it is exposed:
+The plugin stores each link token locally in SimHub plugin settings, together with the name you gave that server. Treat every token like a password. If one is exposed:
 
-1. Run `/disconnect` in Discord.
+1. Run `/disconnect` in Discord for that server.
 2. Run `/connect` again to create a new token.
-3. Replace the token in the plugin settings.
+3. Replace the token in the matching plugin row (or remove the row).
+
+Removing a server from the plugin only stops future uploads from this PC. It does not delete Discord data; use `/forgetme` in that server for deletion.
 
 The Discord bot token is never stored in the plugin.

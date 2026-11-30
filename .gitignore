@@ -10,6 +10,8 @@ bot/.env.*
 .vs/
 plugin/bin/
 plugin/obj/
+tests/plugin/bin/
+tests/plugin/obj/
 *.user
 *.suo
 *.userprefs

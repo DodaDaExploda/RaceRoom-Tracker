@@ -9,17 +9,21 @@ Each Server or Server Admin runs their own bot instance: nothing is shared betwe
 - Plugin: standard SimHub C# plugin (.NET Framework 4.8), RaceRoom only.
 - Bot: TypeScript Cloudflare Worker + D1, hosted by whoever runs the bot. No PC needs to stay on.
 - PB key: **Discord user + RaceRoom track/layout + car**. No sim field.
-- Uploads: one small `POST /api/laps` per valid completed lap; no batching.
+- Uploads: one small `POST /api/laps` per valid completed lap **per linked server**; no batching.
 - Consent: users run `/connect`, review the consent text, and paste a one-time link token into the plugin.
+- Multi-server: one plugin install can hold several named tokens. Add, rename, or remove them at any time.
 - Announcements: rich embeds only; no screenshots, files, or replay uploads.
 
 ```text
-RaceRoom -> SimHub plugin
-          -> HTTPS POST /api/laps with Bearer link token
-          -> Worker verifies consent, stores lap in D1
+RaceRoom -> SimHub plugin (one Bot Base URL, N named tokens)
+          -> HTTPS POST /api/laps once per token with Bearer link token
+          -> Worker verifies consent, stores lap in D1 (isolated by guild_id)
           -> Worker updates PB for (user, track/layout, car)
           -> Worker posts an embed to configured Discord channel(s)
 ```
+
+All tokens must be from the same Worker URL. Discord data stays isolated per server, so the same
+lap can update separate PBs in each linked server.
 
 ## For players
 
@@ -28,9 +32,9 @@ RaceRoom -> SimHub plugin
 3. Close SimHub, copy the DLL into the SimHub install directory, and start SimHub.
 4. Open the **SimHub Lap Timer** settings page and set:
    - **Bot Base URL**: the Worker URL provided by the server admin
-   - **Link Token**: the token from Discord `/connect`
+   - **Linked Discord servers**: click **Add server** for each `/connect` token, and give each one a name you recognise
    - **Enabled**: on
-5. Click **Test Connection**, then drive a valid RaceRoom lap.
+5. Click **Test all servers**, then drive a valid RaceRoom lap. Each configured server receives the lap.
 
 See [docs/install-plugin.md](docs/install-plugin.md) for details.
 
@@ -56,6 +60,8 @@ dist/     Published plugin DLL for Releases
 ```
 
 ## Development checks
+
+Build `tests/plugin/SimHubLapTimer.Plugin.Tests.csproj` and run the resulting `.exe` to check token migration and multi-server upload behavior. See [multi-server testing](docs/multiserver-testing.md).
 
 ```powershell
 cd bot

@@ -4,14 +4,19 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="12">
             <TextBlock Text="RaceRoom lap uploader" FontSize="16" FontWeight="Bold" Margin="0,0,0,8" />
-            <TextBlock Text="Completed valid laps are posted to {base URL}/api/laps with a bearer link token. Replay, spectator and paused sessions are ignored."
+            <TextBlock Text="Completed valid laps are posted to {base URL}/api/laps, once per linked server. Replay, spectator and paused sessions are ignored."
                        TextWrapping="Wrap" Margin="0,0,0,10" />
 
             <TextBlock Text="Bot base URL" Margin="0,4,0,2" />
             <TextBox x:Name="UrlTextBox" LostFocus="SettingsField_LostFocus" />
 
-            <TextBlock Text="Link token" Margin="0,10,0,2" />
-            <PasswordBox x:Name="TokenPasswordBox" PasswordChanged="TokenPasswordBox_PasswordChanged" />
+            <TextBlock Text="Linked Discord servers" Margin="0,12,0,2" FontWeight="SemiBold" />
+            <TextBlock Text="Add one token per Discord server. Name each one so you can tell them apart. All tokens must come from this same bot URL."
+                       TextWrapping="Wrap" Margin="0,0,0,6" />
+            <StackPanel x:Name="TokensPanel" />
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                <Button x:Name="AddTokenButton" Content="Add server" Width="100" Click="AddTokenButton_Click" />
+            </StackPanel>
 
             <CheckBox x:Name="EnabledCheckBox" Content="Enabled" Margin="0,12,0,0" Click="SettingsField_Click" />
             <CheckBox x:Name="PreferSharedCheckBox" Content="Prefer RaceRoom shared memory (RREReader)" Margin="0,6,0,0" Click="SettingsField_Click" />
@@ -27,7 +32,7 @@
 
             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                 <Button x:Name="SaveButton" Content="Save" Width="90" Click="SaveButton_Click" />
-                <Button x:Name="TestButton" Content="Test connection" Width="130" Margin="8,0,0,0" Click="TestButton_Click" />
+                <Button x:Name="TestButton" Content="Test all servers" Width="140" Margin="8,0,0,0" Click="TestButton_Click" />
             </StackPanel>
 
             <TextBlock x:Name="StatusTextBlock" TextWrapping="Wrap" Margin="0,14,0,0" />

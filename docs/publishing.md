@@ -17,7 +17,8 @@ This repository contains source and a `dist/` folder for the compiled SimHub plu
 
    Placeholder strings such as `https://<your-worker>.workers.dev` are expected. Real URLs, tokens, guild IDs, and database IDs are not.
 
-5. Run the Worker checks:
+5. Run the plugin checks (build and execute `tests/plugin/SimHubLapTimer.Plugin.Tests.exe`). This verifies legacy-token migration and that one lap produces one POST per token. See [multi-server testing](multiserver-testing.md).
+6. Run the Worker checks:
 
    ```powershell
    cd bot
@@ -32,4 +33,4 @@ This repository contains source and a `dist/` folder for the compiled SimHub plu
 3. Create a GitHub Release for that tag.
 4. Attach `dist/SimHubLapTimer.Plugin.dll` to the release.
 
-Players download that DLL and enter their own Worker URL and link token in SimHub.
+Players download that DLL, enter their own Worker URL, and add one or more named link tokens in SimHub.

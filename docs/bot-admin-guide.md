@@ -107,6 +107,8 @@ Commands:
 
 Track, layout, and car values are numeric RaceRoom IDs from the plugin. Autocomplete is populated from laps already recorded.
 
+The same bot instance can be invited to several Discord servers. Each server has its own announcement channels, users, consents, and PBs. Players can link one install of the plugin to several of those servers by adding multiple named tokens in the plugin settings; each lap is uploaded once per token.
+
 ## 6. Backups
 
 Export D1 data periodically:

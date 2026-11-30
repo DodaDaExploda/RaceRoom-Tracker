@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -7,12 +9,26 @@ namespace SimHubLapTimer.Plugin
 {
     /// <summary>
     /// Settings UI. Uses only standard WPF controls so no SimHub style resources are required.
-    /// PasswordBox cannot be bound directly, so the token is copied in code-behind.
+    /// Token rows are built in code: PasswordBox cannot be bound, and rows are added/removed
+    /// at runtime.
     /// </summary>
     public partial class SettingsControl : UserControl
     {
+        private sealed class TokenRow
+        {
+            public string Id;
+            public TokenProfile Profile;
+            public TextBox NameBox;
+            public PasswordBox TokenBox;
+            public Button RemoveButton;
+            public TextBlock StatusText;
+        }
+
         private bool _loading = true;
         private readonly DispatcherTimer _statusTimer;
+        private readonly List<TokenRow> _rows = new List<TokenRow>();
+        private string _testResult = "";
+        private DateTime _testResultUntilUtc;
 
         public RaceRoomLapPlugin Plugin { get; private set; }
 
@@ -41,15 +57,122 @@ namespace SimHubLapTimer.Plugin
 
             _loading = true;
             UrlTextBox.Text = Plugin.Settings.BotBaseUrl ?? "";
-            TokenPasswordBox.Password = Plugin.Settings.LinkToken ?? "";
             EnabledCheckBox.IsChecked = Plugin.Settings.Enabled;
             PreferSharedCheckBox.IsChecked = Plugin.Settings.PreferRaceRoomSharedMemory;
             DriverOverrideTextBox.Text = Plugin.Settings.DriverOverride ?? "";
-            MaxQueueTextBox.Text = Plugin.Settings.MaxQueueSize.ToString();
-            TimeoutTextBox.Text = Plugin.Settings.TimeoutSeconds.ToString();
+            MaxQueueTextBox.Text = Plugin.Settings.MaxQueueSize.ToString(CultureInfo.InvariantCulture);
+            TimeoutTextBox.Text = Plugin.Settings.TimeoutSeconds.ToString(CultureInfo.InvariantCulture);
+            RebuildTokenRows();
             _loading = false;
 
             UpdateStatus();
+        }
+
+        /// <summary>Rebuilds the token rows from the current settings. Keeps token text out of XAML bindings.</summary>
+        private void RebuildTokenRows()
+        {
+            bool wasLoading = _loading;
+            _loading = true;
+            try
+            {
+                TokensPanel.Children.Clear();
+                _rows.Clear();
+
+                if (Plugin == null || Plugin.Settings == null)
+                    return;
+
+                if (Plugin.Settings.Tokens == null)
+                    Plugin.Settings.Tokens = new List<TokenProfile>();
+
+                foreach (TokenProfile profile in Plugin.Settings.Tokens)
+                {
+                    if (profile == null)
+                        continue;
+
+                    var row = new TokenRow
+                    {
+                        Id = profile.Id ?? "",
+                        Profile = profile
+                    };
+
+                    var grid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+                    grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    var nameBox = new TextBox
+                    {
+                        Text = profile.Name ?? "",
+                        Margin = new Thickness(0, 0, 6, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        ToolTip = "Your name for this Discord server"
+                    };
+                    nameBox.LostFocus += NameBox_LostFocus;
+                    Grid.SetRow(nameBox, 0);
+                    Grid.SetColumn(nameBox, 0);
+
+                    var tokenBox = new PasswordBox
+                    {
+                        Password = profile.Token ?? "",
+                        Margin = new Thickness(0, 0, 6, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        ToolTip = "Link token from Discord /connect"
+                    };
+                    tokenBox.PasswordChanged += TokenBox_PasswordChanged;
+                    Grid.SetRow(tokenBox, 0);
+                    Grid.SetColumn(tokenBox, 1);
+
+                    var removeButton = new Button
+                    {
+                        Content = "Remove",
+                        Width = 66,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        ToolTip = "Stop uploading to this server"
+                    };
+                    removeButton.Click += RemoveButton_Click;
+                    Grid.SetRow(removeButton, 0);
+                    Grid.SetColumn(removeButton, 2);
+
+                    var statusText = new TextBlock
+                    {
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 2, 0, 0)
+                    };
+                    Grid.SetRow(statusText, 1);
+                    Grid.SetColumn(statusText, 0);
+                    Grid.SetColumnSpan(statusText, 3);
+
+                    grid.Children.Add(nameBox);
+                    grid.Children.Add(tokenBox);
+                    grid.Children.Add(removeButton);
+                    grid.Children.Add(statusText);
+                    TokensPanel.Children.Add(grid);
+
+                    row.NameBox = nameBox;
+                    row.TokenBox = tokenBox;
+                    row.RemoveButton = removeButton;
+                    row.StatusText = statusText;
+                    _rows.Add(row);
+                }
+            }
+            finally
+            {
+                _loading = wasLoading;
+            }
+        }
+
+        private TokenRow FindRow(object sender)
+        {
+            foreach (TokenRow row in _rows)
+            {
+                if (ReferenceEquals(row.NameBox, sender) ||
+                    ReferenceEquals(row.TokenBox, sender) ||
+                    ReferenceEquals(row.RemoveButton, sender))
+                    return row;
+            }
+            return null;
         }
 
         /// <summary>Copies the UI values into settings, saves them, and reconfigures the uploader.</summary>
@@ -59,24 +182,26 @@ namespace SimHubLapTimer.Plugin
                 return;
 
             Plugin.Settings.BotBaseUrl = UrlTextBox.Text.Trim();
-            Plugin.Settings.LinkToken = TokenPasswordBox.Password ?? "";
+            if (Plugin.Settings.Tokens == null)
+                Plugin.Settings.Tokens = new List<TokenProfile>();
+
             Plugin.Settings.Enabled = EnabledCheckBox.IsChecked.GetValueOrDefault();
             Plugin.Settings.PreferRaceRoomSharedMemory = PreferSharedCheckBox.IsChecked.GetValueOrDefault();
             Plugin.Settings.DriverOverride = DriverOverrideTextBox.Text.Trim();
 
             int maxQueue;
-            if (!int.TryParse(MaxQueueTextBox.Text.Trim(), out maxQueue) || maxQueue < 1)
+            if (!int.TryParse(MaxQueueTextBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out maxQueue) || maxQueue < 1)
             {
                 maxQueue = 100;
-                MaxQueueTextBox.Text = maxQueue.ToString();
+                MaxQueueTextBox.Text = maxQueue.ToString(CultureInfo.InvariantCulture);
             }
             Plugin.Settings.MaxQueueSize = maxQueue;
 
             int timeout;
-            if (!int.TryParse(TimeoutTextBox.Text.Trim(), out timeout) || timeout < 1)
+            if (!int.TryParse(TimeoutTextBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out timeout) || timeout < 1)
             {
                 timeout = 10;
-                TimeoutTextBox.Text = timeout.ToString();
+                TimeoutTextBox.Text = timeout.ToString(CultureInfo.InvariantCulture);
             }
             Plugin.Settings.TimeoutSeconds = timeout;
 
@@ -94,9 +219,69 @@ namespace SimHubLapTimer.Plugin
             CommitSettings();
         }
 
-        private void TokenPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+        private void NameBox_LostFocus(object sender, RoutedEventArgs e)
         {
+            if (_loading)
+                return;
+
+            TokenRow row = FindRow(sender);
+            if (row == null)
+                return;
+
+            row.Profile.Name = ((TextBox)sender).Text.Trim();
             CommitSettings();
+        }
+
+        private void TokenBox_PasswordChanged(object sender, RoutedEventArgs e)
+        {
+            if (_loading)
+                return;
+
+            TokenRow row = FindRow(sender);
+            if (row == null)
+                return;
+
+            row.Profile.Token = ((PasswordBox)sender).Password ?? "";
+            CommitSettings();
+        }
+
+        private void AddTokenButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (Plugin == null || Plugin.Settings == null)
+                return;
+
+            if (Plugin.Settings.Tokens == null)
+                Plugin.Settings.Tokens = new List<TokenProfile>();
+
+            var profile = new TokenProfile
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = "Server " + (Plugin.Settings.Tokens.Count + 1).ToString(CultureInfo.InvariantCulture),
+                Token = ""
+            };
+            Plugin.Settings.Tokens.Add(profile);
+
+            CommitSettings();
+            RebuildTokenRows();
+            UpdateStatus();
+
+            if (_rows.Count > 0)
+                _rows[_rows.Count - 1].NameBox.Focus();
+        }
+
+        private void RemoveButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_loading || Plugin == null || Plugin.Settings == null)
+                return;
+
+            TokenRow row = FindRow(sender);
+            if (row == null)
+                return;
+
+            Plugin.Settings.Tokens.Remove(row.Profile);
+            CommitSettings();
+            RebuildTokenRows();
+            UpdateStatus();
         }
 
         private void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -110,16 +295,19 @@ namespace SimHubLapTimer.Plugin
                 return;
 
             CommitSettings();
-            StatusTextBlock.Text = "Testing connection...";
+            _testResult = "Testing all servers...";
+            _testResultUntilUtc = DateTime.UtcNow.AddMinutes(1);
+            StatusTextBlock.Text = _testResult;
             try
             {
-                string result = await Plugin.TestConnectionAsync();
-                StatusTextBlock.Text = result;
+                _testResult = await Plugin.TestConnectionAsync();
             }
             catch (Exception ex)
             {
-                StatusTextBlock.Text = "Test error: " + ex.Message;
+                _testResult = "Test error: " + ex.Message;
             }
+            _testResultUntilUtc = DateTime.UtcNow.AddMinutes(1);
+            StatusTextBlock.Text = _testResult;
         }
 
         private void StatusTimer_Tick(object sender, EventArgs e)
@@ -147,13 +335,37 @@ namespace SimHubLapTimer.Plugin
                 ? "Uploader not started."
                 : Plugin.Uploader.GetStatusSummary();
 
-            if (Plugin.Settings != null &&
-                (string.IsNullOrWhiteSpace(Plugin.Settings.BotBaseUrl) || string.IsNullOrWhiteSpace(Plugin.Settings.LinkToken)))
-            {
-                text += " | Set the bot URL and link token to enable uploads.";
-            }
+            if (Plugin.Settings != null && string.IsNullOrWhiteSpace(Plugin.Settings.BotBaseUrl))
+                text += " | Set the bot URL to enable uploads.";
+            else if (Plugin.Uploader != null && Plugin.Uploader.TargetCount == 0)
+                text += " | Add at least one link token to enable uploads.";
+
+            if (!string.IsNullOrEmpty(_testResult) && DateTime.UtcNow < _testResultUntilUtc)
+                text += " | Test: " + _testResult;
 
             StatusTextBlock.Text = text;
+
+            IList<TokenUploadStatus> statuses = Plugin.Uploader == null
+                ? new List<TokenUploadStatus>()
+                : Plugin.Uploader.GetTargetStatuses();
+
+            foreach (TokenRow row in _rows)
+            {
+                string rowText = "No token entered";
+                foreach (TokenUploadStatus status in statuses)
+                {
+                    if (!string.Equals(status.Id, row.Id, StringComparison.Ordinal))
+                        continue;
+
+                    rowText = status.Status + " | sent " +
+                              status.SentCount.ToString(CultureInfo.InvariantCulture) +
+                              " / failed " + status.FailedCount.ToString(CultureInfo.InvariantCulture);
+                    if (!string.IsNullOrEmpty(status.LastError))
+                        rowText += " | " + status.LastError;
+                    break;
+                }
+                row.StatusText.Text = rowText;
+            }
         }
     }
 }

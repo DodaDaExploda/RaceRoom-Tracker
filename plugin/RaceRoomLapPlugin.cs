@@ -53,11 +53,12 @@ namespace SimHubLapTimer.Plugin
             NormalizeSettings();
 
             Uploader = new LapUploader();
-            Uploader.Configure(Settings.BotBaseUrl, Settings.LinkToken, Settings.TimeoutSeconds, Settings.MaxQueueSize);
+            Uploader.Configure(Settings.BotBaseUrl, Settings.Tokens, Settings.TimeoutSeconds, Settings.MaxQueueSize);
             Uploader.Start();
 
             // Expose simple status properties to dashboards / formulas.
             this.AttachDelegate(name: "LapTimerStatus", valueProvider: () => Uploader.LastStatus);
+            this.AttachDelegate(name: "LapTimerTargets", valueProvider: () => Uploader.TargetCount);
             this.AttachDelegate(name: "LapTimerQueued", valueProvider: () => Uploader.QueuedCount);
             this.AttachDelegate(name: "LapTimerSent", valueProvider: () => Uploader.SentCount);
             this.AttachDelegate(name: "LapTimerFailed", valueProvider: () => Uploader.FailedCount);
@@ -126,9 +127,9 @@ namespace SimHubLapTimer.Plugin
                     return;
                 }
 
-                if (string.IsNullOrWhiteSpace(Settings.BotBaseUrl) || string.IsNullOrWhiteSpace(Settings.LinkToken))
+                if (!HasConfiguredTargets())
                 {
-                    LogSkip("bot URL or link token is empty");
+                    LogSkip("bot URL is empty or no link tokens are configured");
                     return;
                 }
 
@@ -212,7 +213,7 @@ namespace SimHubLapTimer.Plugin
 
             NormalizeSettings();
             if (Uploader != null)
-                Uploader.Configure(Settings.BotBaseUrl, Settings.LinkToken, Settings.TimeoutSeconds, Settings.MaxQueueSize);
+                Uploader.Configure(Settings.BotBaseUrl, Settings.Tokens, Settings.TimeoutSeconds, Settings.MaxQueueSize);
 
             try
             {
@@ -374,16 +375,23 @@ namespace SimHubLapTimer.Plugin
             }
         }
 
+        /// <summary>True when there is a bot URL and at least one non-empty link token.</summary>
+        private bool HasConfiguredTargets()
+        {
+            if (string.IsNullOrWhiteSpace(Settings.BotBaseUrl) || Settings.Tokens == null)
+                return false;
+
+            foreach (TokenProfile profile in Settings.Tokens)
+            {
+                if (profile != null && !string.IsNullOrWhiteSpace(profile.Token))
+                    return true;
+            }
+            return false;
+        }
+
         private void NormalizeSettings()
         {
-            Settings.BotBaseUrl = (Settings.BotBaseUrl ?? "").Trim().TrimEnd('/');
-            Settings.LinkToken = Settings.LinkToken ?? "";
-            Settings.DriverOverride = Settings.DriverOverride ?? "";
-
-            if (Settings.MaxQueueSize < 1)
-                Settings.MaxQueueSize = 100;
-            if (Settings.TimeoutSeconds < 1)
-                Settings.TimeoutSeconds = 10;
+            Settings.Normalize();
         }
 
         /// <summary>
