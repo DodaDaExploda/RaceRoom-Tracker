@@ -36,7 +36,7 @@ Create the D1 database:
 npm run db:create
 ```
 
-Copy the returned `database_id` into `bot/wrangler.toml`. Then put your Discord **Public Key** and **Application ID** into the `[vars]` section of the same file.
+Copy the returned `database_id` into `bot/wrangler.toml`. Leave the `[vars]` section empty; Discord values are set as Worker secrets below.
 
 Apply the schema:
 
@@ -62,13 +62,15 @@ If you are enabling the leaderboard-only rule on an existing database, back up D
 npm run db:rebuild-pbs:remote
 ```
 
-Set the bot token as a secret:
+Set all three Discord values as Worker secrets:
 
 ```powershell
+npx wrangler secret put DISCORD_PUBLIC_KEY
+npx wrangler secret put DISCORD_APPLICATION_ID
 npx wrangler secret put DISCORD_BOT_TOKEN
 ```
 
-`DISCORD_PUBLIC_KEY` and `DISCORD_APPLICATION_ID` are plain vars in `wrangler.toml`, not secrets.
+Secrets stay attached to the Worker across deploys. Putting the Public Key or Application ID only in `[vars]` can leave autocomplete and interaction verification broken if you deploy with another config file.
 
 Deploy:
 
