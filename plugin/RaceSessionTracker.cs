@@ -69,7 +69,12 @@ namespace RaceRoomTracker.Plugin
         public const int ModeMultiplayer = 5;
         public const int ModeMultiplayerRanked = 6;
 
-        private static readonly TimeSpan CheckeredGrace = TimeSpan.FromSeconds(15);
+        // RaceRoom keeps the race open for a post-leader finish timer (two minutes by
+        // default) so lapped or delayed drivers can complete their final lap. Keep observing
+        // for that window, plus a small margin, so those drivers still get a finish status
+        // and total time. If the session leaves the checkered phase earlier, the payload is
+        // emitted then instead.
+        private static readonly TimeSpan CheckeredGrace = TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(5);
 
         private readonly List<int> _lapTimes = new List<int>();
 

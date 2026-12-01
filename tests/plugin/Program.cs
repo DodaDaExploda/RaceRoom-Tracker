@@ -40,6 +40,8 @@ namespace RaceRoomTracker.Plugin.Tests
             TestRaceTrackerReportsTimeBasedTotal();
             TestRaceTrackerReportsDnf();
             TestRaceTrackerEmitsOnceAtCheckered();
+            TestRaceTrackerWaitsForLateFinisher();
+            TestRaceTrackerOmitsTotalWhenNeverFinishes();
             TestRaceTrackerIgnoresNonRaceSessions();
             await TestTwoTokensAndRemovalAsync().ConfigureAwait(false);
             await TestRaceUploadAsync().ConfigureAwait(false);
@@ -263,6 +265,50 @@ namespace RaceRoomTracker.Plugin.Tests
             Check(payload.driver.totalTimeMs == null, "DNF has no total time");
         }
 
+        private static void TestRaceTrackerWaitsForLateFinisher()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 20, 30, 0, DateTimeKind.Utc);
+
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 0, 4, 1, 0, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 1, 3, 1, 30000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 2, 3, 1, 31000, 30000)));
+
+            // The leader has finished (checkered), the local driver is still on track.
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(6, 2, 3, 1, 31000, 30000)));
+            now = now.AddSeconds(60);
+            Check(ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(6, 2, 3, 1, 31000, 30000))) == null,
+                "checkered does not emit while a late finisher is still on track");
+
+            now = now.AddSeconds(10);
+            RaceResultPayload payload = ObserveRace(
+                tracker, ref now, TimeBasedSample(RaceSample(6, 3, 3, 2, 30000, 30000)));
+
+            Check(payload != null, "late finisher still emits after crossing");
+            if (payload == null) return;
+            Check(payload.driver.finishStatus == "Finished", "late finisher keeps a finish status");
+            Check(payload.driver.totalTimeMs == 91000, "late finisher keeps a total time");
+        }
+
+        private static void TestRaceTrackerOmitsTotalWhenNeverFinishes()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 20, 45, 0, DateTimeKind.Utc);
+
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 0, 4, 1, 0, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 1, 4, 1, 30000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(6, 1, 4, 1, 31000, 30000)));
+
+            now = now.AddSeconds(126);
+            RaceResultPayload payload = ObserveRace(
+                tracker, ref now, TimeBasedSample(RaceSample(6, 1, 4, 1, 31000, 30000)));
+
+            Check(payload != null, "unfinished driver still emits when the finish window closes");
+            if (payload == null) return;
+            Check(payload.driver.finishStatus == "Unknown", "unfinished driver has no finish status");
+            Check(payload.driver.totalTimeMs == null, "unfinished driver has no total time");
+        }
+
         private static void TestRaceTrackerEmitsOnceAtCheckered()
         {
             var tracker = new RaceSessionTracker();
@@ -271,7 +317,7 @@ namespace RaceRoomTracker.Plugin.Tests
             ObserveRace(tracker, ref now, RaceSample(5, 0, 4, 1, 0, 30000));
             now = now.AddSeconds(1);
             ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 1, 0, 30000));
-            now = now.AddSeconds(16);
+            now = now.AddSeconds(126);
             RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 1, 0, 30000));
 
             Check(payload != null, "checkered emits after the grace period");
