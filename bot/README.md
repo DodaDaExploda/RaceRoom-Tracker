@@ -65,7 +65,7 @@ Databases upgraded from v1.0.2 also need the names/classes migration once:
 npm run db:migrate:names:remote
 ```
 
-Database upgraded to race support need the race migration once. Apply it before deploying the Worker that serves `/api/races`:
+Databases upgraded to race-result support need the race migration once. Apply it before deploying the Worker that serves `/api/races`:
 
 ```powershell
 npm run db:migrate:races:remote
