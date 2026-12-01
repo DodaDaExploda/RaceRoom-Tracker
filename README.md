@@ -10,7 +10,9 @@ Each Server or Server Admin runs their own bot instance: nothing is shared betwe
 - Bot: TypeScript Cloudflare Worker + D1, hosted by whoever runs the bot. No PC needs to stay on.
 - PB key: **Discord user + RaceRoom track/layout + car**. No sim field.
 - Uploads: one small `POST /api/laps` per valid completed lap **per linked server**; no batching.
-- Race results: one `POST /api/races` per connected member for their own result in RaceRoom **community** (`GameMode=5`) and **ranked** (`GameMode=6`) races. The bot matches uploads into one race post and edits it as more members finish.
+- Race results: each connected member's plugin sends one `POST /api/races` for its own result in RaceRoom **community** (`GameMode=5`) and **ranked** (`GameMode=6`) Race sessions. The bot correlates uploads by game mode, track/layout, lap count, and start time (within ten minutes), then posts one race embed and edits it as more members finish. Only linked members who uploaded appear in it.
+- Race output: start position, finish position, finish status, best race lap, and total race time. Total time is shown only when the race is lap-based and the plugin observed every completed lap; otherwise it is omitted.
+- Race channels: race results use `/racechannels` when configured and otherwise fall back to the PB announcement channels. There is no race lookup command; race reports are embeds only.
 - Consent: users run `/connect`, review the consent text, and paste a one-time link token into the plugin.
 - Multi-server: one plugin install can hold several named tokens. Add, rename, or remove them at any time.
 - Announcements: rich embeds only; no screenshots, files, or replay uploads. Admins can allow the bot to edit a user's previous PB message instead of posting a new one.
@@ -31,7 +33,7 @@ lap can update separate PBs in each linked server.
 ## For players
 
 1. Ask the Discord server admin to deploy the bot and add announcement channels with `/channels add`. Race results use `/racechannels add` when they should go somewhere else.
-2. Download `RaceRoomTracker.Plugin.dll` from this repository's **Releases** (or `dist/` if using a source checkout).
+2. Download `RaceRoomTracker.Plugin.dll` from this repository's **Releases** (or `dist/` if using a source checkout). The `.pdb` is optional; install it only if you want to help diagnose a crash.
 3. Close SimHub, delete any old `SimHubLapTimer.Plugin.dll`, copy the new DLL into the SimHub install directory, and start SimHub. Existing settings and `LapTimer*` dashboard bindings are kept.
 4. Open the **RaceRoom Tracker** settings page and set:
    - **Bot Base URL**: the Worker URL provided by the server admin
