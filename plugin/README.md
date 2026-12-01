@@ -33,8 +33,9 @@ legacy `LapTimer*` dashboard delegates and `LapUploadQueued` event still work.
   race result for the local driver, after the driver finishes or shortly after the
   checkered flag. Each connected member's plugin uploads only its own result; the bot
   merges them into one post.
-- Total race time is uploaded only when the race is lap-based, every lap was observed,
-  and the driver completed the full distance. Otherwise the bot omits it.
+- Total race time is uploaded only for a finished driver whose every lap was observed.
+  Lap-based races additionally require the full advertised distance; time-based races use
+  the driver's own completed laps. Otherwise the bot omits it.
 - Raw `R3E.Data.Shared` values are required for game mode, IDs, names and session type.
 - `DataUpdate` only enqueues. HTTP POSTs, retries and status updates run on a
   background task. Retries: initial attempt + 3 retries after 250/500/1000 ms.

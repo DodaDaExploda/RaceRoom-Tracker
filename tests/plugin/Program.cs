@@ -37,6 +37,7 @@ namespace RaceRoomTracker.Plugin.Tests
             TestRacePayloadJson();
             TestRaceTrackerCapturesFullRace();
             TestRaceTrackerOmitsTotalWhenJoinedLate();
+            TestRaceTrackerReportsTimeBasedTotal();
             TestRaceTrackerReportsDnf();
             TestRaceTrackerEmitsOnceAtCheckered();
             TestRaceTrackerIgnoresNonRaceSessions();
@@ -218,6 +219,32 @@ namespace RaceRoomTracker.Plugin.Tests
             Check(payload.driver.startPosition == null, "start position is unknown when joined late");
             Check(payload.driver.totalTimeMs == null, "total time is omitted without every lap");
             Check(payload.driver.bestLapMs == 31000, "best lap is still reported");
+        }
+
+        private static void TestRaceTrackerReportsTimeBasedTotal()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 19, 30, 0, DateTimeKind.Utc);
+
+            Check(ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 0, 3, 1, 0, 30000))) == null,
+                "time-based green does not emit");
+
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 1, 2, 1, 30000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 2, 2, 1, 31000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 3, 2, 1, 29000, 29000)));
+            RaceResultPayload payload = ObserveRace(
+                tracker, ref now, TimeBasedSample(RaceSample(6, 3, 2, 2, 29000, 29000)));
+
+            Check(payload != null, "time-based finish emits");
+            if (payload == null) return;
+            Check(payload.sessionLaps == 0, "time-based race has no lap target");
+            Check(payload.driver.totalTimeMs == 90000, "time-based total is the sum of observed laps");
+        }
+
+        private static RaceSessionSample TimeBasedSample(RaceSessionSample sample)
+        {
+            sample.NumberOfLaps = 0;
+            return sample;
         }
 
         private static void TestRaceTrackerReportsDnf()

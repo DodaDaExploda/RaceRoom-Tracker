@@ -53,8 +53,10 @@ namespace RaceRoomTracker.Plugin
     /// FinishStatus changes. The payload is emitted once, either when the local driver
     /// finishes or shortly after the session enters the checkered phase.
     ///
-    /// Total race time is only reported when the race was lap-based, the full distance was
-    /// completed, and every lap was observed. Otherwise it stays null, as requested.
+    /// Total race time is reported when the driver finished and every lap was observed. For
+    /// lap-based races the full advertised distance must also be covered. Time-based races
+    /// use the driver's own completed laps, which includes the final lap after the leader
+    /// triggers the finish. Otherwise total time stays null.
     /// </summary>
     public sealed class RaceSessionTracker
     {
@@ -330,11 +332,27 @@ namespace RaceRoomTracker.Plugin
         {
             if (!string.Equals(_finishStatus, "Finished", StringComparison.Ordinal))
                 return null;
-            if (_numberOfLaps <= 0)
+            if (!_allLapsObserved)
                 return null;
-            if (sample.LocalCompletedLaps < _numberOfLaps)
-                return null;
-            if (!_allLapsObserved || _lapTimes.Count != _numberOfLaps)
+
+            int expectedLaps;
+            if (_numberOfLaps > 0)
+            {
+                // Lap-based race: the advertised distance must be covered in full.
+                if (sample.LocalCompletedLaps < _numberOfLaps)
+                    return null;
+                expectedLaps = _numberOfLaps;
+            }
+            else
+            {
+                // Time-based race: RaceRoom has no lap target, so the driver's own completed
+                // laps are the distance. A finished driver has crossed the line one last time.
+                expectedLaps = sample.LocalCompletedLaps;
+                if (expectedLaps <= 0)
+                    return null;
+            }
+
+            if (_lapTimes.Count != expectedLaps)
                 return null;
 
             long total = 0;
