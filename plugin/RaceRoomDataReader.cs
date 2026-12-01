@@ -1,8 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace SimHubLapTimer.Plugin
+namespace RaceRoomTracker.Plugin
 {
     /// <summary>
     /// Thin, read-only view over R3E.Data.Shared from RREReader.dll.
@@ -66,6 +67,97 @@ namespace SimHubLapTimer.Plugin
                 PrevLapValid = shared.PrevLapValid,
                 LapTimePreviousSelf = shared.LapTimePreviousSelf
             };
+        }
+
+        /// <summary>
+        /// Builds the race-tracking view from the same shared-memory structure. The race
+        /// tracker needs the field (for a correlation fingerprint) and the local driver's
+        /// finish/lap state, which the lap snapshot above does not carry.
+        /// </summary>
+        public static RaceSessionSample TryReadRaceSession(object rawData)
+        {
+            if (rawData == null)
+                return null;
+
+            R3E.Data.Shared? maybeShared = rawData as R3E.Data.Shared?;
+            if (!maybeShared.HasValue)
+                return null;
+
+            R3E.Data.Shared shared = maybeShared.Value;
+
+            string trackName = DecodeFixedString(shared.TrackName);
+            string layoutName = DecodeFixedString(shared.LayoutName);
+
+            var sample = new RaceSessionSample
+            {
+                GameMode = shared.GameMode,
+                SessionType = shared.SessionType,
+                SessionPhase = shared.SessionPhase,
+                SessionIteration = shared.SessionIteration,
+                TrackId = shared.TrackId,
+                LayoutId = shared.LayoutId,
+                TrackName = trackName,
+                LayoutName = layoutName,
+                NumberOfLaps = shared.NumberOfLaps > 0
+                    ? shared.NumberOfLaps
+                    : shared.RaceSessionLaps.Race1,
+                LocalPosition = shared.Position,
+                LocalFinishStatus = shared.FinishStatus,
+                LocalCompletedLaps = shared.CompletedLaps,
+                PreviousLapTimeMs = ToMilliseconds(shared.LapTimePreviousSelf),
+                LocalBestLapMs = ToMilliseconds(shared.LapTimeBestSelf)
+            };
+
+            int localUserId = shared.VehicleInfo.UserId != 0
+                ? shared.VehicleInfo.UserId
+                : shared.Player.UserId;
+            int localSlotId = shared.VehicleInfo.SlotId;
+
+            R3E.Data.DriverData[] allDrivers = shared.DriverData;
+            int count = shared.NumCars;
+            if (allDrivers == null)
+                count = 0;
+            if (count > allDrivers.Length)
+                count = allDrivers.Length;
+
+            for (int i = 0; i < count; i++)
+            {
+                R3E.Data.DriverData raw = allDrivers[i];
+                var driver = new RaceDriverSample
+                {
+                    UserId = raw.DriverInfo.UserId,
+                    SlotId = raw.DriverInfo.SlotId,
+                    Name = DecodeFixedString(raw.DriverInfo.Name),
+                    CarNumber = raw.DriverInfo.CarNumber,
+                    CarId = raw.DriverInfo.ModelId,
+                    CarClassId = raw.DriverInfo.ClassId,
+                    Place = raw.Place,
+                    FinishStatus = raw.FinishStatus,
+                    CompletedLaps = raw.CompletedLaps,
+                    BestLapMs = ToMilliseconds(raw.SectorTimeBestSelf.Sector3)
+                };
+
+                sample.Drivers.Add(driver);
+
+                bool isLocal = (localUserId != 0 && driver.UserId == localUserId)
+                               || (localSlotId != 0 && driver.SlotId == localSlotId);
+                if (isLocal)
+                    sample.LocalDriver = driver;
+            }
+
+            return sample;
+        }
+
+        private static int ToMilliseconds(float seconds)
+        {
+            if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds <= 0)
+                return 0;
+
+            double milliseconds = seconds * 1000.0;
+            if (milliseconds > int.MaxValue)
+                return 0;
+
+            return (int)Math.Round(milliseconds, MidpointRounding.AwayFromZero);
         }
 
         /// <summary>RaceRoom writes fixed-size UTF-8 byte arrays padded with zeros.</summary>

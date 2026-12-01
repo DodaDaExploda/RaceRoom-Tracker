@@ -1,11 +1,11 @@
 # Published plugin binary
 
-Place the Release build of `SimHubLapTimer.Plugin.dll` in this folder before tagging a release.
+Place the Release build of `RaceRoomTracker.Plugin.dll` in this folder before tagging a release.
 
-Build from `plugin/SimHubLapTimer.Plugin.csproj` in Visual Studio with **Release** selected, then copy:
+Build from `plugin/RaceRoomTracker.Plugin.csproj` in Visual Studio with **Release** selected, then copy:
 
 ```text
-plugin/bin/Release/SimHubLapTimer.Plugin.dll
+plugin/bin/Release/RaceRoomTracker.Plugin.dll
 ```
 
 to this folder. The `.pdb` is optional but useful for diagnosing crashes.

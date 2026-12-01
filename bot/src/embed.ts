@@ -1,5 +1,10 @@
-import { formatDelta, formatLapTime } from './pb';
-import type { DiscordEmbed, PbEmbedData } from './types';
+import { formatDelta, formatDiscordTimestamp, formatDuration, formatLapTime } from './pb';
+import type {
+  DiscordEmbed,
+  PbEmbedData,
+  RaceEmbedData,
+  RaceEmbedParticipant,
+} from './types';
 
 function readable(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim();
@@ -35,7 +40,121 @@ export function buildPbEmbed(data: PbEmbedData): DiscordEmbed {
       { name: 'Session', value: data.sessionType || 'Unknown', inline: true },
       { name: 'Driver', value: driver, inline: true },
     ],
-    footer: { text: 'RaceRoom · SimHub LapTimer' },
+    footer: { text: 'RaceRoom · RaceRoom Tracker' },
     timestamp,
   };
+}
+
+function modeLabel(gameMode: string): string {
+  const normalized = gameMode.trim().toLowerCase();
+  if (normalized === 'multiplayerranked') return 'Ranked multiplayer';
+  if (normalized === 'multiplayer') return 'Community multiplayer';
+  return readable(gameMode, 'Multiplayer');
+}
+
+function raceDistance(sessionLaps: number): string {
+  if (!Number.isFinite(sessionLaps) || sessionLaps <= 0) return 'Time-based race';
+  return `${Math.trunc(sessionLaps)} ${Math.trunc(sessionLaps) === 1 ? 'lap' : 'laps'}`;
+}
+
+/**
+ * A consolidated race embed. Only connected members who uploaded their own
+ * result appear; the field order follows finish position, with unclassified
+ * drivers last. Total race time is omitted when the plugin could not observe
+ * every lap.
+ */
+export function buildRaceEmbed(data: RaceEmbedData): DiscordEmbed {
+  const track = readable(data.trackName, 'Unknown track');
+  const layout = readable(data.layoutName, 'Unknown layout');
+  const participants = [...data.participants].sort(compareParticipants);
+
+  const lines: string[] = [];
+  for (let index = 0; index < participants.length; index++) {
+    const participant = participants[index];
+    if (!participant) continue;
+
+    const position = participant.finishPosition;
+    const place = position && position > 0 ? `P${position}` : '—';
+    const start =
+      participant.startPosition && participant.startPosition > 0
+        ? `start P${participant.startPosition}`
+        : null;
+    const status =
+      participant.finishStatus && participant.finishStatus !== 'Finished'
+        ? participant.finishStatus
+        : null;
+    const best =
+      participant.bestLapMs && participant.bestLapMs > 0
+        ? `best ${formatLapTime(participant.bestLapMs)}`
+        : null;
+    const total =
+      participant.totalTimeMs && participant.totalTimeMs > 0
+        ? `total ${formatDuration(participant.totalTimeMs)}`
+        : null;
+
+    const details = [status, start, best, total].filter((value): value is string => Boolean(value));
+    lines.push(`**${place}** ${participant.name}${details.length ? ` — ${details.join(' · ')}` : ''}`);
+  }
+
+  if (participants.length > 25) {
+    const hidden = participants.length - 25;
+    lines.length = 25;
+    lines.push(`…and ${hidden} more reported ${hidden === 1 ? 'driver' : 'drivers'}.`);
+  }
+
+  const fastest = participants.reduce<RaceEmbedParticipant | null>((best, participant) => {
+    if (!participant.bestLapMs || participant.bestLapMs <= 0) return best;
+    if (!best || !best.bestLapMs || participant.bestLapMs < best.bestLapMs) return participant;
+    return best;
+  }, null);
+
+  const reported = `${participants.length} of ${data.participantCount} driver${
+    data.participantCount === 1 ? '' : 's'
+  } reported`;
+
+  const fields = [
+    {
+      name: 'Session',
+      value: [
+        modeLabel(data.gameMode),
+        raceDistance(data.sessionLaps),
+        `started ${formatDiscordTimestamp(data.startedAt)}`,
+      ].join(' · '),
+      inline: false,
+    },
+  ];
+
+  if (fastest && fastest.bestLapMs) {
+    fields.push({
+      name: 'Fastest race lap',
+      value: `${fastest.name} — ${formatLapTime(fastest.bestLapMs)}`,
+      inline: false,
+    });
+  }
+
+  fields.push({ name: 'Reported drivers', value: reported, inline: false });
+
+  return {
+    title: `🏁 RaceRoom race — ${combine(track, layout)}`,
+    color: 0x3498db,
+    description: lines.length > 0 ? lines.join('\n') : 'Waiting for the first connected driver to finish.',
+    fields,
+    footer: { text: 'RaceRoom · RaceRoom Tracker' },
+    timestamp: new Date().toISOString(),
+  };
+}
+
+function compareParticipants(left: RaceEmbedParticipant, right: RaceEmbedParticipant): number {
+  const leftPosition = left.finishPosition && left.finishPosition > 0 ? left.finishPosition : null;
+  const rightPosition =
+    right.finishPosition && right.finishPosition > 0 ? right.finishPosition : null;
+
+  if (leftPosition !== null && rightPosition !== null) return leftPosition - rightPosition;
+  if (leftPosition !== null) return -1;
+  if (rightPosition !== null) return 1;
+
+  const leftBest = left.bestLapMs && left.bestLapMs > 0 ? left.bestLapMs : null;
+  const rightBest = right.bestLapMs && right.bestLapMs > 0 ? right.bestLapMs : null;
+  if (leftBest !== null && rightBest !== null) return leftBest - rightBest;
+  return left.name.localeCompare(right.name);
 }

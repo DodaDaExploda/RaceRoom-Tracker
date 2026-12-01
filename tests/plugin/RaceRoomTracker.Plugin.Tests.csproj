@@ -6,8 +6,8 @@
     <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
     <ProjectGuid>{7C9A1F62-93D4-4E88-B6D1-8A0C3E5F2B14}</ProjectGuid>
     <OutputType>Exe</OutputType>
-    <RootNamespace>SimHubLapTimer.Plugin.Tests</RootNamespace>
-    <AssemblyName>SimHubLapTimer.Plugin.Tests</AssemblyName>
+    <RootNamespace>RaceRoomTracker.Plugin.Tests</RootNamespace>
+    <AssemblyName>RaceRoomTracker.Plugin.Tests</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <LangVersion>7.3</LangVersion>
   </PropertyGroup>
@@ -40,11 +40,17 @@
     <Compile Include="..\..\plugin\LapPayload.cs">
       <Link>LapPayload.cs</Link>
     </Compile>
-    <Compile Include="..\..\plugin\LapUploader.cs">
-      <Link>LapUploader.cs</Link>
+    <Compile Include="..\..\plugin\RaceResultPayload.cs">
+      <Link>RaceResultPayload.cs</Link>
+    </Compile>
+    <Compile Include="..\..\plugin\RaceSessionTracker.cs">
+      <Link>RaceSessionTracker.cs</Link>
     </Compile>
     <Compile Include="..\..\plugin\PluginSettings.cs">
       <Link>PluginSettings.cs</Link>
+    </Compile>
+    <Compile Include="..\..\plugin\UploadQueue.cs">
+      <Link>UploadQueue.cs</Link>
     </Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

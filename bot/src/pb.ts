@@ -14,6 +14,20 @@ export function formatLapTime(ms: number): string {
   return `${minutes}:${seconds.toString().padStart(2, '0')}.${millis.toString().padStart(3, '0')}`;
 }
 
+/** Format a long duration; hours are only shown when the value reaches one. */
+export function formatDuration(ms: number): string {
+  const safeMs = Number.isFinite(ms) && ms >= 0 ? Math.floor(ms) : 0;
+  const hours = Math.floor(safeMs / 3_600_000);
+  if (hours === 0) return formatLapTime(safeMs);
+
+  const minutes = Math.floor((safeMs % 3_600_000) / 60_000);
+  const seconds = Math.floor((safeMs % 60_000) / 1_000);
+  const millis = safeMs % 1_000;
+  return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds
+    .toString()
+    .padStart(2, '0')}.${millis.toString().padStart(3, '0')}`;
+}
+
 /**
  * Display convention: deltaMs is (old - new), so a positive improvement is
  * rendered as a negative time delta ("-0.456s"). A slower lap is "+0.123s".

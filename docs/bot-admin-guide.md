@@ -12,7 +12,7 @@ The bot is a free Cloudflare Worker using D1. It does not need a VM or an always
 4. Invite the bot to your server with the generated URL.
 5. Copy the application ID and public key.
 
-Admins who run `/channels` need Discord's **Manage Server** permission.
+Admins who run `/channels`, `/racechannels`, or `/settings` need Discord's **Manage Server** permission.
 
 ## 2. Cloudflare setup
 
@@ -54,6 +54,12 @@ Databases upgraded from v1.0.2 also need the names/classes migration once. Apply
 
 ```powershell
 npm run db:migrate:names:remote
+```
+
+Databases upgraded to race-result support need the race migration once. Apply it before deploying the Worker that serves `/api/races`:
+
+```powershell
+npm run db:migrate:races:remote
 ```
 
 If you are enabling the leaderboard-only rule on an existing database, back up D1 and then rebuild PBs from leaderboard laps only. Old rows have no game mode and are excluded:
@@ -121,14 +127,26 @@ Admins can control whether new PBs edit an existing announcement or create a new
 
 Editing is tracked per channel, Discord user, and track/layout/car combo. A new post in that channel counts toward the window; an edit does not. If a stored message was deleted, the bot posts a new one.
 
-## 5. User commands
+## 5. Race result channels
+
+Race results go to the announcement channels by default. Use `/racechannels add #channel` to send them somewhere else; when at least one race channel is configured, race results no longer use the announcement channels. PB announcements always use `/channels`.
+
+| Command | Purpose |
+| --- | --- |
+| `/racechannels add <#channel>` | Add a race result channel (admin only) |
+| `/racechannels remove <#channel>` | Remove a race result channel (admin only) |
+| `/racechannels list` | Show race channels and the announcement fallback |
+
+Each connected member's plugin uploads only its own result. The bot correlates uploads by game mode, track/layout, lap count, and race start time (within ten minutes), then edits one message per channel as more results arrive. Only RaceRoom community (`GameMode=5`) and ranked (`GameMode=6`) Race sessions are accepted. Race embeds show start position, finish position, best race lap, and total race time only when every lap was observed.
+
+## 6. User commands
 
 | Command | Purpose |
 | --- | --- |
 | `/connect` | Show consent text and generate a one-time plugin link token |
 | `/status` | Show link status and last upload |
 | `/disconnect` | Revoke future uploads without deleting history |
-| `/forgetme` | Revoke and delete all stored laps/PBs/consent records for that guild |
+| `/forgetme` | Revoke and delete all stored laps/PBs/race results/consent records for that guild |
 | `/pb [track] [layout] [car] [class] [user]` | Show a personal best for a car or class (admin may query another user) |
 | `/leaderboard [track] [layout] [car] [class] [top]` | Show top PBs for a car or class, with the car and class used for each time |
 | `/mylaps [track] [layout] [car] [class] [limit]` | Show recent laps |
@@ -142,16 +160,16 @@ PB embeds and command output show names only. Internal IDs are still stored for 
 
 The same bot instance can be invited to several Discord servers. Each server has its own announcement channels, users, consents, and PBs. Players can link one install of the plugin to several of those servers by adding multiple named tokens in the plugin settings; each lap is uploaded once per token.
 
-The current plugin uploads only RaceRoom **Leaderboard Challenge** laps. Race, test drive, track day, AI, and multiplayer laps are ignored before they reach the Worker.
+The plugin uploads PB laps only from RaceRoom **Leaderboard Challenge** sessions. Test drive, track day, and AI sessions are ignored before they reach the Worker. Community and ranked **Race** sessions upload one result per connected member; the bot merges them.
 
-## 6. Backups
+## 7. Backups
 
 Export D1 data periodically:
 
 ```powershell
-npx --prefix bot wrangler d1 export simhub-laptimer --remote --output backup.sql
+npx --prefix bot wrangler d1 export simhub-laptimer-bot-db --remote --output backup.sql
 ```
 
-## 7. Cost and limits
+## 8. Cost and limits
 
-Discord bots and Cloudflare Workers/D1 both have free tiers suitable for this workload. The bot posts one small API request per valid lap; no request is spent on invalid laps or duplicate lap IDs.
+Discord bots and Cloudflare Workers/D1 both have free tiers suitable for this workload. The bot posts one small API request per valid lap or race result; no request is spent on invalid laps, duplicate lap IDs, or repeated edits beyond the consolidated race post.

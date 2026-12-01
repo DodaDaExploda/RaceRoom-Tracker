@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace SimHubLapTimer.Plugin
+namespace RaceRoomTracker.Plugin
 {
     /// <summary>
     /// Tiny JSON primitives. This keeps the plugin free of Newtonsoft.Json / extra dependencies;
@@ -42,6 +42,11 @@ namespace SimHubLapTimer.Plugin
         public static string Number(int value)
         {
             return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        public static string NumberOrNull(int? value)
+        {
+            return value.HasValue ? Number(value.Value) : "null";
         }
 
         public static string Bool(bool value)

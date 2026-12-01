@@ -4,6 +4,7 @@ import type {
   GuildSettings,
   LapPayload,
   LinkedUser,
+  RacePayload,
   TrackedAnnouncement,
 } from './types';
 
@@ -64,6 +65,49 @@ export interface LapInsertData {
   guildId: string;
   discordUserId: string;
   payload: LapPayload;
+}
+
+export interface RaceRow {
+  id: number;
+  guild_id: string;
+  game_mode: string;
+  track_id: number;
+  layout_id: number;
+  track_name: string | null;
+  layout_name: string | null;
+  session_laps: number;
+  started_at: string;
+  finished_at: string | null;
+  field_fingerprint: string | null;
+  participant_count: number;
+}
+
+export interface RaceParticipantRow {
+  id: number;
+  race_id: number;
+  guild_id: string;
+  discord_user_id: string;
+  race_room_user_id: number;
+  player_name: string | null;
+  display_name: string | null;
+  car_number: number | null;
+  car_id: number | null;
+  car_class_id: number | null;
+  start_position: number | null;
+  finish_position: number | null;
+  finish_status: string | null;
+  completed_laps: number;
+  best_lap_ms: number | null;
+  total_time_ms: number | null;
+  uploaded_at: string;
+}
+
+export interface RacePostRow {
+  race_id: number;
+  guild_id: string;
+  channel_id: string;
+  message_id: string;
+  updated_at: string | null;
 }
 
 async function all<T>(statement: D1PreparedStatement): Promise<T[]> {
@@ -175,6 +219,7 @@ export async function deleteUserData(
     'DELETE FROM announcement_posts WHERE guild_id = ? AND discord_user_id = ?',
     'DELETE FROM personal_bests WHERE guild_id = ? AND discord_user_id = ?',
     'DELETE FROM lap_events WHERE guild_id = ? AND discord_user_id = ?',
+    'DELETE FROM race_participants WHERE guild_id = ? AND discord_user_id = ?',
     'DELETE FROM consent_events WHERE guild_id = ? AND discord_user_id = ?',
     'DELETE FROM users WHERE guild_id = ? AND discord_user_id = ?',
   ];
@@ -243,6 +288,40 @@ export async function removeAnnouncementChannel(
     db
       .prepare('DELETE FROM announcement_posts WHERE guild_id = ? AND channel_id = ?')
       .bind(guildId, channelId),
+  );
+}
+
+export async function listRaceChannels(db: D1Database, guildId: string): Promise<string[]> {
+  const rows = await all<{ channel_id: string }>(
+    db.prepare('SELECT channel_id FROM race_channels WHERE guild_id = ?').bind(guildId),
+  );
+  return rows.map((row) => row.channel_id).filter((id): id is string => typeof id === 'string');
+}
+
+export async function addRaceChannel(
+  db: D1Database,
+  guildId: string,
+  channelId: string,
+): Promise<void> {
+  await run(
+    db
+      .prepare('INSERT OR IGNORE INTO race_channels (guild_id, channel_id) VALUES (?, ?)')
+      .bind(guildId, channelId),
+  );
+}
+
+export async function removeRaceChannel(
+  db: D1Database,
+  guildId: string,
+  channelId: string,
+): Promise<void> {
+  await run(
+    db
+      .prepare('DELETE FROM race_channels WHERE guild_id = ? AND channel_id = ?')
+      .bind(guildId, channelId),
+  );
+  await run(
+    db.prepare('DELETE FROM race_posts WHERE guild_id = ? AND channel_id = ?').bind(guildId, channelId),
   );
 }
 
@@ -568,7 +647,7 @@ export async function updateUserAfterUpload(
   db: D1Database,
   guildId: string,
   discordUserId: string,
-  payload: LapPayload,
+  payload: Pick<LapPayload, 'raceRoomUserId' | 'playerName'>,
   now: string,
 ): Promise<void> {
   await run(
@@ -582,6 +661,278 @@ export async function updateUserAfterUpload(
       )
       .bind(now, payload.raceRoomUserId, payload.playerName, guildId, discordUserId),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Race consolidation
+// ---------------------------------------------------------------------------
+
+const RACE_MATCH_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * Find the race an upload belongs to. RaceRoom does not expose a shared race
+ * identifier, so uploads are correlated by game mode, track/layout, lap count,
+ * and a start time within ten minutes. When several races qualify, an identical
+ * field fingerprint wins, then the closest start time.
+ */
+export async function findRaceForUpload(
+  db: D1Database,
+  guildId: string,
+  payload: RacePayload,
+): Promise<RaceRow | null> {
+  const startedAt = Date.parse(payload.startedAt);
+  const anchor = Number.isFinite(startedAt) ? startedAt : Date.now();
+  const lower = new Date(anchor - RACE_MATCH_WINDOW_MS).toISOString();
+  const upper = new Date(anchor + RACE_MATCH_WINDOW_MS).toISOString();
+
+  return first<RaceRow>(
+    db
+      .prepare(
+        `SELECT * FROM races
+         WHERE guild_id = ? AND game_mode = ? AND track_id = ? AND layout_id = ?
+           AND session_laps = ? AND started_at >= ? AND started_at <= ?
+         ORDER BY
+           CASE WHEN field_fingerprint = ? THEN 0 ELSE 1 END ASC,
+           ABS(julianday(started_at) - julianday(?)) ASC,
+           id ASC
+         LIMIT 1`,
+      )
+      .bind(
+        guildId,
+        payload.gameMode,
+        payload.trackId,
+        payload.layoutId,
+        payload.sessionLaps,
+        lower,
+        upper,
+        payload.fieldFingerprint,
+        payload.startedAt,
+      ),
+  );
+}
+
+export async function insertRace(
+  db: D1Database,
+  guildId: string,
+  payload: RacePayload,
+  now: string,
+): Promise<RaceRow> {
+  const result = await run(
+    db
+      .prepare(
+        `INSERT INTO races (
+           guild_id, game_mode, track_id, layout_id, track_name, layout_name,
+           session_laps, started_at, finished_at, field_fingerprint, participant_count,
+           created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        guildId,
+        payload.gameMode,
+        payload.trackId,
+        payload.layoutId,
+        payload.trackName,
+        payload.layoutName,
+        payload.sessionLaps,
+        payload.startedAt,
+        payload.finishedAt,
+        payload.fieldFingerprint,
+        payload.participantCount,
+        now,
+        now,
+      ),
+  );
+
+  const id = readLastRowId(result);
+  if (!id) throw new Error('Inserted race has no id');
+  const race = await getRace(db, id);
+  if (!race) throw new Error(`Inserted race ${id} could not be read back`);
+  return race;
+}
+
+export async function getRace(db: D1Database, raceId: number): Promise<RaceRow | null> {
+  return first<RaceRow>(db.prepare('SELECT * FROM races WHERE id = ? LIMIT 1').bind(raceId));
+}
+
+/** Keep the widest observed field and the latest known finish time. */
+export async function touchRace(
+  db: D1Database,
+  raceId: number,
+  payload: RacePayload,
+  now: string,
+): Promise<void> {
+  await run(
+    db
+      .prepare(
+        `UPDATE races
+         SET finished_at = CASE
+               WHEN finished_at IS NULL OR finished_at < ? THEN ? ELSE finished_at END,
+             field_fingerprint = CASE
+               WHEN field_fingerprint IS NULL OR field_fingerprint = '' THEN ? ELSE field_fingerprint END,
+             participant_count = MAX(participant_count, ?),
+             updated_at = ?
+         WHERE id = ?`,
+      )
+      .bind(
+        payload.finishedAt,
+        payload.finishedAt,
+        payload.fieldFingerprint,
+        payload.participantCount,
+        now,
+        raceId,
+      ),
+  );
+}
+
+export async function upsertRaceParticipant(
+  db: D1Database,
+  raceId: number,
+  guildId: string,
+  discordUserId: string,
+  payload: RacePayload,
+  now: string,
+): Promise<boolean> {
+  const driver = payload.driver;
+  const result = await run(
+    db
+      .prepare(
+        `INSERT INTO race_participants (
+           race_id, guild_id, discord_user_id, race_room_user_id, player_name,
+           car_number, car_id, car_class_id, start_position, finish_position,
+           finish_status, completed_laps, best_lap_ms, total_time_ms, uploaded_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(race_id, discord_user_id) DO UPDATE SET
+           race_room_user_id = excluded.race_room_user_id,
+           player_name = excluded.player_name,
+           car_number = excluded.car_number,
+           car_id = excluded.car_id,
+           car_class_id = excluded.car_class_id,
+           start_position = COALESCE(excluded.start_position, race_participants.start_position),
+           finish_position = COALESCE(excluded.finish_position, race_participants.finish_position),
+           finish_status = excluded.finish_status,
+           completed_laps = excluded.completed_laps,
+           best_lap_ms = COALESCE(excluded.best_lap_ms, race_participants.best_lap_ms),
+           total_time_ms = COALESCE(excluded.total_time_ms, race_participants.total_time_ms),
+           uploaded_at = excluded.uploaded_at`,
+      )
+      .bind(
+        raceId,
+        guildId,
+        discordUserId,
+        driver.raceRoomUserId,
+        driver.playerName,
+        driver.carNumber,
+        driver.carId,
+        driver.carClassId,
+        driver.startPosition,
+        driver.finishPosition,
+        driver.finishStatus,
+        driver.completedLaps,
+        driver.bestLapMs,
+        driver.totalTimeMs,
+        now,
+      ),
+  );
+
+  return readChanges(result) > 0;
+}
+
+export async function listRaceParticipants(
+  db: D1Database,
+  raceId: number,
+): Promise<RaceParticipantRow[]> {
+  return all<RaceParticipantRow>(
+    db
+      .prepare(
+        `SELECT rp.*, COALESCE(u.display_name, u.player_name, rp.player_name) AS display_name
+         FROM race_participants rp
+         LEFT JOIN users u ON u.guild_id = rp.guild_id AND u.discord_user_id = rp.discord_user_id
+         WHERE rp.race_id = ?
+         ORDER BY rp.id ASC`,
+      )
+      .bind(raceId),
+  );
+}
+
+export async function listRaceIdsForUser(
+  db: D1Database,
+  guildId: string,
+  discordUserId: string,
+): Promise<number[]> {
+  const rows = await all<{ race_id: number }>(
+    db
+      .prepare('SELECT DISTINCT race_id FROM race_participants WHERE guild_id = ? AND discord_user_id = ?')
+      .bind(guildId, discordUserId),
+  );
+  return rows.map((row) => row.race_id).filter((id) => Number.isFinite(id));
+}
+
+export async function deleteEmptyRaces(db: D1Database, raceIds: number[]): Promise<void> {
+  for (const raceId of raceIds) {
+    const remaining = await first<{ count: number }>(
+      db
+        .prepare('SELECT COUNT(*) AS count FROM race_participants WHERE race_id = ?')
+        .bind(raceId),
+    );
+    if (remaining && remaining.count > 0) continue;
+
+    await run(db.prepare('DELETE FROM race_posts WHERE race_id = ?').bind(raceId));
+    await run(db.prepare('DELETE FROM races WHERE id = ?').bind(raceId));
+  }
+}
+
+export async function getRacePost(
+  db: D1Database,
+  raceId: number,
+  channelId: string,
+): Promise<RacePostRow | null> {
+  return first<RacePostRow>(
+    db
+      .prepare('SELECT * FROM race_posts WHERE race_id = ? AND channel_id = ? LIMIT 1')
+      .bind(raceId, channelId),
+  );
+}
+
+export async function upsertRacePost(
+  db: D1Database,
+  data: RacePostRow,
+): Promise<void> {
+  await run(
+    db
+      .prepare(
+        `INSERT INTO race_posts (race_id, guild_id, channel_id, message_id, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(race_id, channel_id) DO UPDATE SET
+           message_id = excluded.message_id,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(data.race_id, data.guild_id, data.channel_id, data.message_id, data.updated_at),
+  );
+}
+
+export async function listRacePosts(db: D1Database, raceId: number): Promise<RacePostRow[]> {
+  return all<RacePostRow>(
+    db.prepare('SELECT * FROM race_posts WHERE race_id = ?').bind(raceId),
+  );
+}
+
+export async function deleteRacePost(
+  db: D1Database,
+  raceId: number,
+  channelId: string,
+): Promise<void> {
+  await run(
+    db
+      .prepare('DELETE FROM race_posts WHERE race_id = ? AND channel_id = ?')
+      .bind(raceId, channelId),
+  );
+}
+
+function readLastRowId(result: D1Result): number | null {
+  const metaLastRowId = (result.meta as { last_row_id?: number } | undefined)?.last_row_id;
+  const directLastRowId = (result as unknown as { lastRowId?: number }).lastRowId;
+  const id = metaLastRowId ?? directLastRowId;
+  return typeof id === 'number' && Number.isFinite(id) && id > 0 ? id : null;
 }
 
 // ---------------------------------------------------------------------------

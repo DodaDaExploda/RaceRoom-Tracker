@@ -9,6 +9,12 @@ CREATE TABLE IF NOT EXISTS announcement_channels (
   PRIMARY KEY (guild_id, channel_id)
 );
 
+CREATE TABLE IF NOT EXISTS race_channels (
+  guild_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  PRIMARY KEY (guild_id, channel_id)
+);
+
 CREATE TABLE IF NOT EXISTS guild_settings (
   guild_id TEXT PRIMARY KEY,
   edit_enabled INTEGER NOT NULL DEFAULT 1,
@@ -106,6 +112,55 @@ CREATE TABLE IF NOT EXISTS personal_bests (
   PRIMARY KEY (guild_id, discord_user_id, track_id, layout_id, car_id)
 );
 
+-- One RaceRoom online race, consolidated from connected members' uploads.
+CREATE TABLE IF NOT EXISTS races (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
+  game_mode TEXT NOT NULL,
+  track_id INTEGER NOT NULL,
+  layout_id INTEGER NOT NULL,
+  track_name TEXT,
+  layout_name TEXT,
+  session_laps INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  field_fingerprint TEXT,
+  participant_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Each connected member's own result within a race.
+CREATE TABLE IF NOT EXISTS race_participants (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  race_id INTEGER NOT NULL,
+  guild_id TEXT NOT NULL,
+  discord_user_id TEXT NOT NULL,
+  race_room_user_id INTEGER NOT NULL,
+  player_name TEXT,
+  car_number INTEGER,
+  car_id INTEGER,
+  car_class_id INTEGER,
+  start_position INTEGER,
+  finish_position INTEGER,
+  finish_status TEXT,
+  completed_laps INTEGER NOT NULL DEFAULT 0,
+  best_lap_ms INTEGER,
+  total_time_ms INTEGER,
+  uploaded_at TEXT NOT NULL,
+  UNIQUE (race_id, discord_user_id)
+);
+
+-- The bot edits one race message per channel as more results arrive.
+CREATE TABLE IF NOT EXISTS race_posts (
+  race_id INTEGER NOT NULL,
+  guild_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  updated_at TEXT,
+  PRIMARY KEY (race_id, channel_id)
+);
+
 CREATE TABLE IF NOT EXISTS consent_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   guild_id TEXT NOT NULL,
@@ -121,3 +176,6 @@ CREATE INDEX IF NOT EXISTS idx_pb_combo ON personal_bests(track_id, layout_id, c
 CREATE INDEX IF NOT EXISTS idx_announcement_posts_channel ON announcement_posts(guild_id, channel_id, post_number);
 CREATE INDEX IF NOT EXISTS idx_lap_events_game_mode ON lap_events(guild_id, game_mode);
 CREATE INDEX IF NOT EXISTS idx_pb_announcements_user ON pb_announcements(guild_id, discord_user_id);
+CREATE INDEX IF NOT EXISTS idx_races_match ON races(guild_id, game_mode, track_id, layout_id, session_laps, started_at);
+CREATE INDEX IF NOT EXISTS idx_race_participants_user ON race_participants(guild_id, discord_user_id);
+CREATE INDEX IF NOT EXISTS idx_race_posts_race ON race_posts(race_id);

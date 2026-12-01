@@ -5,7 +5,7 @@ Use this checklist when changing the plugin's link-token handling.
 ## Setup
 
 1. Build the plugin in **Release** and copy the DLL into SimHub.
-2. Start SimHub and open **SimHub Lap Timer** settings.
+2. Start SimHub and open **RaceRoom Tracker** settings.
 3. Set **Bot Base URL** to the Worker URL used by the Discord servers.
 4. Remove any stale server rows, then click **Add server** twice.
 5. Name them `Test A` and `Test B`. Paste a valid `/connect` token into `Test A` and a deliberately invalid token into `Test B`.

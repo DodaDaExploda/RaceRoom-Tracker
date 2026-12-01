@@ -1,25 +1,30 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using GameReaderCommon;
 using SimHub.Plugins;
+using WoteverCommon;
 
-namespace SimHubLapTimer.Plugin
+namespace RaceRoomTracker.Plugin
 {
     /// <summary>
-    /// RaceRoom-only plugin: watches SimHub's lap history and uploads each new valid lap
-    /// to the worker. DataUpdate stays allocation-light and never performs network I/O.
+    /// RaceRoom-only plugin: uploads valid leaderboard-challenge laps and each connected
+    /// member's own result from community and ranked races. DataUpdate stays
+    /// allocation-light and never performs network I/O.
     /// </summary>
-    [PluginDescription("Uploads completed RaceRoom laps to the lap timer bot.")]
-    [PluginAuthor("SimHub Lap Timer")]
-    [PluginName("SimHub Lap Timer")]
-    public class RaceRoomLapPlugin : IPlugin, IDataPlugin, IWPFSettingsV2
+    [PluginDescription("Uploads RaceRoom laps and race results to the RaceRoom Tracker bot.")]
+    [PluginAuthor("RaceRoom Tracker")]
+    [PluginName("RaceRoom Tracker")]
+    public class RaceRoomTrackerPlugin : IPlugin, IDataPlugin, IWPFSettingsV2
     {
         public PluginSettings Settings { get; private set; }
-        public LapUploader Uploader { get; private set; }
+        public UploadQueue Uploader { get; private set; }
+
+        private readonly RaceSessionTracker _raceTracker = new RaceSessionTracker();
 
         /// <summary>Instance of the current plugin manager.</summary>
         public PluginManager PluginManager { get; set; }
@@ -32,7 +37,7 @@ namespace SimHubLapTimer.Plugin
 
         public string LeftMenuTitle
         {
-            get { return "Lap Timer"; }
+            get { return "RaceRoom Tracker"; }
         }
 
         // Bounded dedupe window for LapId (and deterministic fallback IDs).
@@ -47,22 +52,30 @@ namespace SimHubLapTimer.Plugin
 
         public void Init(PluginManager pluginManager)
         {
-            SimHub.Logging.Current.Info("SimHub Lap Timer: starting.");
+            SimHub.Logging.Current.Info("RaceRoom Tracker: starting.");
 
-            Settings = this.ReadCommonSettings<PluginSettings>("GeneralSettings", () => new PluginSettings());
+            Settings = ReadSettings(pluginManager);
             NormalizeSettings();
 
-            Uploader = new LapUploader();
+            Uploader = new UploadQueue();
             Uploader.Configure(Settings.BotBaseUrl, Settings.Tokens, Settings.TimeoutSeconds, Settings.MaxQueueSize);
             Uploader.Start();
 
             // Expose simple status properties to dashboards / formulas.
+            this.AttachDelegate(name: "RaceRoomTrackerStatus", valueProvider: () => Uploader.LastStatus);
+            this.AttachDelegate(name: "RaceRoomTrackerTargets", valueProvider: () => Uploader.TargetCount);
+            this.AttachDelegate(name: "RaceRoomTrackerQueued", valueProvider: () => Uploader.QueuedCount);
+            this.AttachDelegate(name: "RaceRoomTrackerSent", valueProvider: () => Uploader.SentCount);
+            this.AttachDelegate(name: "RaceRoomTrackerFailed", valueProvider: () => Uploader.FailedCount);
+
+            // Keep the original delegate names so existing dashboards keep working.
             this.AttachDelegate(name: "LapTimerStatus", valueProvider: () => Uploader.LastStatus);
             this.AttachDelegate(name: "LapTimerTargets", valueProvider: () => Uploader.TargetCount);
             this.AttachDelegate(name: "LapTimerQueued", valueProvider: () => Uploader.QueuedCount);
             this.AttachDelegate(name: "LapTimerSent", valueProvider: () => Uploader.SentCount);
             this.AttachDelegate(name: "LapTimerFailed", valueProvider: () => Uploader.FailedCount);
 
+            this.AddEvent("RaceUploadQueued");
             this.AddEvent("LapUploadQueued");
 
             // Async health check; AddAction itself must return immediately.
@@ -72,7 +85,59 @@ namespace SimHubLapTimer.Plugin
                 actionEnd: null);
 
             Save();
-            SimHub.Logging.Current.Info("SimHub Lap Timer: started.");
+            SimHub.Logging.Current.Info("RaceRoom Tracker: started.");
+        }
+
+        /// <summary>
+        /// SimHub stores common settings as "&lt;plugin class name&gt;.GeneralSettings.json".
+        /// The class was renamed from RaceRoomLapPlugin, so import the old file once to keep
+        /// existing bot URLs and link tokens.
+        /// </summary>
+        private PluginSettings ReadSettings(PluginManager pluginManager)
+        {
+            try
+            {
+                string newPath = pluginManager.GetCommonStoragePath(
+                    true,
+                    "RaceRoomTrackerPlugin.GeneralSettings.json");
+                if (File.Exists(newPath))
+                {
+                    return this.ReadCommonSettings<PluginSettings>(
+                        "GeneralSettings",
+                        () => new PluginSettings());
+                }
+
+                string legacyPath = pluginManager.GetCommonStoragePath(
+                    true,
+                    "RaceRoomLapPlugin.GeneralSettings.json");
+                if (!File.Exists(legacyPath))
+                {
+                    return this.ReadCommonSettings<PluginSettings>(
+                        "GeneralSettings",
+                        () => new PluginSettings());
+                }
+
+                PluginSettings migrated = JsonExtensions.FromJsonFile<PluginSettings>(legacyPath);
+                if (migrated == null)
+                {
+                    return this.ReadCommonSettings<PluginSettings>(
+                        "GeneralSettings",
+                        () => new PluginSettings());
+                }
+
+                migrated.Normalize();
+                this.SaveCommonSettings("GeneralSettings", migrated);
+                SimHub.Logging.Current.Info(
+                    "RaceRoom Tracker: imported settings from " + legacyPath);
+                return migrated;
+            }
+            catch (Exception ex)
+            {
+                SafeLogError("RaceRoom Tracker settings migration failed: " + ex.Message);
+                return this.ReadCommonSettings<PluginSettings>(
+                    "GeneralSettings",
+                    () => new PluginSettings());
+            }
         }
 
         public void End(PluginManager pluginManager)
@@ -85,10 +150,10 @@ namespace SimHubLapTimer.Plugin
             }
             catch (Exception ex)
             {
-                SafeLogError("LapTimer End error: " + ex.Message);
+                SafeLogError("RaceRoom Tracker End error: " + ex.Message);
             }
 
-            SimHub.Logging.Current.Info("SimHub Lap Timer: stopped.");
+            SimHub.Logging.Current.Info("RaceRoom Tracker: stopped.");
         }
 
         public System.Windows.Controls.Control GetWPFSettingsControl(PluginManager pluginManager)
@@ -146,13 +211,6 @@ namespace SimHubLapTimer.Plugin
                     return;
                 }
 
-                List<LapHistoryEntry> history = data.NewData.SessionLapHistory;
-                if (history == null || history.Count == 0)
-                {
-                    LogSkip("SessionLapHistory is empty; " + gameFlags);
-                    return;
-                }
-
                 object rawData = null;
                 try
                 {
@@ -165,17 +223,50 @@ namespace SimHubLapTimer.Plugin
 
                 RaceRoomSnapshot snapshot = RaceRoomDataReader.TryRead(rawData, Settings.PreferRaceRoomSharedMemory);
 
-                // PB uploads are leaderboard-only. Without shared memory we cannot prove
-                // the game mode, so skip rather than guess.
+                // Shared memory is required to prove the game mode/session for both paths.
                 if (snapshot == null)
                 {
                     LogSkip("RaceRoom shared-memory GameMode unavailable");
                     return;
                 }
+
+                // Community and ranked races upload one result for the local driver.
+                // This runs before the leaderboard-only lap filter because race sessions
+                // are not personal-best sessions.
+                if (Settings.ReportRaces)
+                {
+                    RaceSessionSample raceSample = RaceRoomDataReader.TryReadRaceSession(rawData);
+                    RaceResultPayload racePayload = _raceTracker.Observe(raceSample, DateTime.UtcNow);
+                    if (racePayload != null)
+                    {
+                        if (Uploader.TryEnqueue(racePayload))
+                        {
+                            SimHub.Logging.Current.Info(
+                                "RaceRoom Tracker enqueued race result | " + racePayload.gameMode +
+                                " | " + racePayload.trackName + " " + racePayload.layoutName +
+                                " | " + racePayload.driver.playerName);
+                            this.TriggerEvent("RaceUploadQueued");
+                        }
+                        else
+                        {
+                            SimHub.Logging.Current.Error(
+                                "RaceRoom Tracker could not enqueue race result (queue full)");
+                        }
+                    }
+                }
+
+                // PB uploads are leaderboard-only.
                 if (!GameModeFilter.IsAllowed(snapshot.GameMode))
                 {
                     LogSkip("excluded RaceRoom game mode: " + GameModeFilter.Name(snapshot.GameMode) +
                             " (" + snapshot.GameMode.ToString(CultureInfo.InvariantCulture) + ")");
+                    return;
+                }
+
+                List<LapHistoryEntry> history = data.NewData.SessionLapHistory;
+                if (history == null || history.Count == 0)
+                {
+                    LogSkip("SessionLapHistory is empty; " + gameFlags);
                     return;
                 }
 
@@ -199,7 +290,7 @@ namespace SimHubLapTimer.Plugin
                     if (Uploader.TryEnqueue(payload))
                     {
                         SimHub.Logging.Current.Info(
-                            "SimHub Lap Timer enqueued lap " + lapId.ToString("D") +
+                            "RaceRoom Tracker enqueued lap " + lapId.ToString("D") +
                             " | ms=" + payload.lapTimeMs.ToString(CultureInfo.InvariantCulture) +
                             " | history=" + history.Count.ToString(CultureInfo.InvariantCulture) +
                             " | " + gameFlags);
@@ -208,7 +299,7 @@ namespace SimHubLapTimer.Plugin
                     else
                     {
                         SimHub.Logging.Current.Error(
-                            "SimHub Lap Timer could not enqueue lap " + lapId.ToString("D") +
+                            "RaceRoom Tracker could not enqueue lap " + lapId.ToString("D") +
                             " (queue full)");
                     }
                 }
@@ -235,7 +326,7 @@ namespace SimHubLapTimer.Plugin
             }
             catch (Exception ex)
             {
-                SafeLogError("LapTimer SaveCommonSettings error: " + ex.Message);
+                SafeLogError("RaceRoom Tracker SaveCommonSettings error: " + ex.Message);
             }
         }
 
@@ -249,7 +340,7 @@ namespace SimHubLapTimer.Plugin
 
         private void StartTestConnection()
         {
-            LapUploader uploader = Uploader;
+            UploadQueue uploader = Uploader;
             if (uploader == null)
                 return;
 
@@ -267,7 +358,7 @@ namespace SimHubLapTimer.Plugin
                         Exception error = t.Exception == null ? null : t.Exception.GetBaseException();
                         result = "FAIL: " + (error == null ? "unknown error" : error.Message);
                     }
-                    SimHub.Logging.Current.Info("SimHub Lap Timer TestConnection: " + result);
+                    SimHub.Logging.Current.Info("RaceRoom Tracker TestConnection: " + result);
                 }
                 catch (Exception) { }
             }, TaskContinuationOptions.None);
@@ -434,7 +525,7 @@ namespace SimHubLapTimer.Plugin
 
                 _lastSkipReason = reason ?? "";
                 _lastSkipLogTick = now;
-                SimHub.Logging.Current.Info("SimHub Lap Timer skip: " + (reason ?? "unknown"));
+                SimHub.Logging.Current.Info("RaceRoom Tracker skip: " + (reason ?? "unknown"));
             }
             catch (Exception)
             {
@@ -448,7 +539,7 @@ namespace SimHubLapTimer.Plugin
             {
                 int count = Interlocked.Increment(ref _dataErrorLogCounter);
                 if (count == 1 || count % 50 == 0)
-                    SimHub.Logging.Current.Error("SimHub Lap Timer DataUpdate error: " + ex.Message, ex);
+                    SimHub.Logging.Current.Error("RaceRoom Tracker DataUpdate error: " + ex.Message, ex);
             }
             catch (Exception) { }
         }

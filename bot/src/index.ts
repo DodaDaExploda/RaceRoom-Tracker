@@ -1,6 +1,7 @@
 import { jsonResponse } from './http';
 import { handleInteraction } from './interactions';
 import { handleLapIngestion } from './laps';
+import { handleRaceIngestion } from './races';
 import type { Env } from './types';
 
 const worker: ExportedHandler<Env> = {
@@ -15,8 +16,12 @@ const worker: ExportedHandler<Env> = {
       return handleLapIngestion(request, env, ctx);
     }
 
+    if (request.method === 'POST' && url.pathname === '/api/races') {
+      return handleRaceIngestion(request, env, ctx);
+    }
+
     if (request.method === 'POST' && url.pathname === '/interactions') {
-      return handleInteraction(request, env);
+      return handleInteraction(request, env, ctx);
     }
 
     return jsonResponse({ ok: false, error: 'Not found' }, 404);

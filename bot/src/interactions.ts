@@ -2,6 +2,7 @@ import { MAX_EDIT_WINDOW, MIN_EDIT_WINDOW } from './announcements';
 import { generateLinkToken, sha256Hex, verifyDiscordSignature } from './auth';
 import {
   addAnnouncementChannel,
+  addRaceChannel,
   deleteUserData,
   findUserByDiscord,
   getGuildSettings,
@@ -12,14 +13,18 @@ import {
   listAnnouncementChannels,
   listCars,
   listCarClasses,
+  listRaceChannels,
+  listRaceIdsForUser,
   listTracks,
   removeAnnouncementChannel,
+  removeRaceChannel,
   revokeUser,
   setEditEnabled,
   setEditWindow,
   upsertConnectedUser,
   upsertGuild,
 } from './db';
+import { cleanupRacesAfterForget } from './discord';
 import type { CarClassRow, CarRow, LeaderboardRow, TrackRow } from './db';
 import { requireEnvValue } from './env';
 import { jsonResponse } from './http';
@@ -328,7 +333,11 @@ async function handleAutocomplete(interaction: Interaction, env: Env): Promise<R
 }
 
 /** POST /interactions: verify Discord's Ed25519 signature, then dispatch. */
-export async function handleInteraction(request: Request, env: Env): Promise<Response> {
+export async function handleInteraction(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
   const signature = request.headers.get('x-signature-ed25519');
   const timestamp = request.headers.get('x-signature-timestamp');
   if (!signature || !timestamp) {
@@ -371,14 +380,18 @@ export async function handleInteraction(request: Request, env: Env): Promise<Res
   }
 
   try {
-    return await dispatchCommand(interaction, env);
+    return await dispatchCommand(interaction, env, ctx);
   } catch (error) {
     console.error('Interaction handling failed', error);
     return interactionMessage('Something went wrong while handling that command.', true);
   }
 }
 
-async function dispatchCommand(interaction: Interaction, env: Env): Promise<Response> {
+async function dispatchCommand(
+  interaction: Interaction,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
   switch (interaction.data?.name) {
     case 'connect':
       return handleConnect(interaction, env);
@@ -387,9 +400,11 @@ async function dispatchCommand(interaction: Interaction, env: Env): Promise<Resp
     case 'disconnect':
       return handleDisconnect(interaction, env);
     case 'forgetme':
-      return handleForgetMe(interaction, env);
+      return handleForgetMe(interaction, env, ctx);
     case 'channels':
       return handleChannels(interaction, env);
+    case 'racechannels':
+      return handleRaceChannels(interaction, env);
     case 'settings':
       return handleSettings(interaction, env);
     case 'pb':
@@ -427,7 +442,7 @@ async function handleConnect(interaction: Interaction, env: Env): Promise<Respon
     [
       '✅ Connected for **RaceRoom** only.',
       '',
-      'Consent (v1): by uploading laps you agree that your RaceRoom lap times and player details are stored for personal-best tracking. Use `/disconnect` or `/forgetme` at any time.',
+      'Consent (v1): by uploading laps and race results you agree that your RaceRoom lap times, race results, and player details are stored for personal-best and race tracking. Use `/disconnect` or `/forgetme` at any time.',
       '',
       'Save this in the SimHub plugin. It will not be shown again.',
       '```',
@@ -483,15 +498,25 @@ async function handleDisconnect(interaction: Interaction, env: Env): Promise<Res
   );
 }
 
-async function handleForgetMe(interaction: Interaction, env: Env): Promise<Response> {
+async function handleForgetMe(
+  interaction: Interaction,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
   const guildId = requireGuild(interaction);
   const user = invokingUser(interaction);
   if (!guildId || !user) return interactionMessage('Use this command inside a server.', true);
 
+  const raceIds = await listRaceIdsForUser(env.DB, guildId, user.id);
   await revokeUser(env.DB, guildId, user.id, new Date().toISOString());
   await deleteUserData(env.DB, guildId, user.id);
+
+  if (raceIds.length > 0) {
+    ctx.waitUntil(cleanupRacesAfterForget(env, raceIds));
+  }
+
   return interactionMessage(
-    'Deleted your link and all stored laps, PBs, and consent records for this server. Future uploads with the old token will be rejected.',
+    'Deleted your link and all stored laps, PBs, race results, and consent records for this server. Future uploads with the old token will be rejected.',
   );
 }
 
@@ -528,6 +553,57 @@ async function handleChannels(interaction: Interaction, env: Env): Promise<Respo
 
   await removeAnnouncementChannel(env.DB, guildId, channelId);
   return interactionMessage(`Removed <#${channelId}> from announcement channels.`);
+}
+
+async function handleRaceChannels(interaction: Interaction, env: Env): Promise<Response> {
+  const guildId = requireGuild(interaction);
+  if (!guildId) return interactionMessage('Use this command inside a server.', true);
+
+  const subcommand = interaction.data?.options?.[0];
+  const action = subcommand?.name ?? 'list';
+
+  if (action === 'list') {
+    const raceChannels = await listRaceChannels(env.DB, guildId);
+    const announcementChannels = await listAnnouncementChannels(env.DB, guildId);
+    const raceLines =
+      raceChannels.length > 0
+        ? raceChannels.map((id) => `<#${id}>`).join('\n')
+        : 'none configured';
+
+    return interactionMessage(
+      [
+        `Race result channels:\n${raceLines}`,
+        '',
+        raceChannels.length === 0
+          ? `Race results currently fall back to the announcement channels:\n${
+              announcementChannels.length > 0
+                ? announcementChannels.map((id) => `<#${id}>`).join('\n')
+                : 'none configured'
+            }`
+          : 'PB announcements still use `/channels`.',
+      ].join('\n'),
+    );
+  }
+
+  if (action !== 'add' && action !== 'remove') {
+    return interactionMessage('Unknown racechannels subcommand.', true);
+  }
+  if (!hasManageGuild(interaction)) return adminDenied();
+
+  const rawChannel = stringOption(subcommand?.options, 'channel');
+  const channelId = rawChannel ? normalizeChannelId(rawChannel) : null;
+  if (!channelId) return interactionMessage('Please provide a valid channel.', true);
+
+  await upsertGuild(env.DB, guildId);
+  if (action === 'add') {
+    await addRaceChannel(env.DB, guildId, channelId);
+    return interactionMessage(
+      `Added <#${channelId}> as a race result channel. PB announcements are unchanged.`,
+    );
+  }
+
+  await removeRaceChannel(env.DB, guildId, channelId);
+  return interactionMessage(`Removed <#${channelId}> from race result channels.`);
 }
 
 async function handleSettings(interaction: Interaction, env: Env): Promise<Response> {

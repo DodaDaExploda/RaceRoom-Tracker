@@ -1,16 +1,24 @@
 import { chooseAnnouncementAction } from './announcements';
 import {
+  deleteEmptyRaces,
   getGuildSettings,
   getLatestAnnouncementPostNumber,
+  getRace,
+  getRacePost,
   getTrackedAnnouncement,
   insertAnnouncementPost,
   listAnnouncementChannels,
+  listRaceChannels,
+  listRaceParticipants,
+  listRacePosts,
   touchTrackedAnnouncement,
+  upsertRacePost,
   upsertTrackedAnnouncement,
 } from './db';
+import type { RaceParticipantRow, RaceRow } from './db';
 import { requireEnvValue } from './env';
-import { buildPbEmbed } from './embed';
-import type { Env, GuildSettings, PbEmbedData } from './types';
+import { buildPbEmbed, buildRaceEmbed } from './embed';
+import type { Env, GuildSettings, PbEmbedData, RaceEmbedData } from './types';
 
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const MAX_RETRY_DELAY_MS = 5_000;
@@ -147,6 +155,163 @@ async function postNewAnnouncement(
     lap_id: data.lapId,
     updated_at: null,
   });
+}
+
+/**
+ * Post or edit the consolidated race embed in every race channel. Race
+ * channels fall back to the PB announcement channels when none are configured.
+ * The same message is edited as more connected members upload their result.
+ */
+export async function refreshRacePosts(env: Env, raceId: number): Promise<void> {
+  try {
+    const race = await getRace(env.DB, raceId);
+    if (!race) return;
+
+    const participants = await listRaceParticipants(env.DB, raceId);
+    const raceChannels = await listRaceChannels(env.DB, race.guild_id);
+    const channels =
+      raceChannels.length > 0
+        ? raceChannels
+        : await listAnnouncementChannels(env.DB, race.guild_id);
+
+    if (channels.length === 0) {
+      console.log('No race or announcement channels configured for guild', race.guild_id);
+      return;
+    }
+
+    const body = JSON.stringify({ embeds: [buildRaceEmbed(toRaceEmbedData(race, participants))] });
+
+    for (const channelId of channels) {
+      await publishRaceInChannel(env, race, channelId, body);
+    }
+  } catch (error) {
+    console.error('Failed to publish race result', error);
+  }
+}
+
+async function publishRaceInChannel(
+  env: Env,
+  race: RaceRow,
+  channelId: string,
+  body: string,
+): Promise<void> {
+  try {
+    const tracked = await getRacePost(env.DB, race.id, channelId);
+
+    if (tracked) {
+      const path = `/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(tracked.message_id)}`;
+      const result = await sendDiscordMessage(env, path, 'PATCH', body);
+      if (result.ok) {
+        await upsertRacePost(env.DB, {
+          ...tracked,
+          updated_at: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (result.status !== 404) {
+        console.error(
+          `Could not edit race post in channel ${channelId} (${result.status}); leaving it in place.`,
+        );
+        return;
+      }
+
+      // The message was deleted in Discord; fall through and post a new one.
+    }
+
+    const posted = await sendDiscordMessage(
+      env,
+      `/channels/${encodeURIComponent(channelId)}/messages`,
+      'POST',
+      body,
+    );
+    if (!posted.ok || !posted.messageId) {
+      console.error(
+        `Discord race post failed for channel ${channelId}: ` +
+          `status=${posted.status} messageId=${posted.messageId ?? 'missing'}`,
+      );
+      return;
+    }
+
+    await upsertRacePost(env.DB, {
+      race_id: race.id,
+      guild_id: race.guild_id,
+      channel_id: channelId,
+      message_id: posted.messageId,
+      updated_at: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error(`Failed to publish race in channel ${channelId}`, error);
+  }
+}
+
+function toRaceEmbedData(race: RaceRow, rows: RaceParticipantRow[]): RaceEmbedData {
+  const participants = rows.map((row) => ({
+    name: firstReadable(row.display_name, row.player_name, 'Unknown driver'),
+    startPosition: row.start_position,
+    finishPosition: row.finish_position,
+    finishStatus: firstReadable(row.finish_status, 'Unknown'),
+    bestLapMs: row.best_lap_ms,
+    totalTimeMs: row.total_time_ms,
+  }));
+
+  return {
+    guildId: race.guild_id,
+    raceId: race.id,
+    gameMode: race.game_mode,
+    trackName: race.track_name ?? '',
+    layoutName: race.layout_name ?? '',
+    sessionLaps: race.session_laps,
+    startedAt: race.started_at,
+    participantCount: Math.max(race.participant_count, participants.length),
+    participants,
+  };
+}
+
+function firstReadable(...values: Array<string | null | undefined>): string {
+  for (const value of values) {
+    const trimmed = value?.trim();
+    if (trimmed && !/^unknown\b/i.test(trimmed)) return trimmed;
+  }
+  return 'Unknown';
+}
+
+/**
+ * Best-effort privacy cleanup after /forgetme. Races with other participants
+ * are re-rendered without the deleted user; races with no participants left
+ * have their bot messages removed.
+ */
+export async function cleanupRacesAfterForget(env: Env, raceIds: number[]): Promise<void> {
+  for (const raceId of raceIds) {
+    try {
+      const remaining = await listRaceParticipants(env.DB, raceId);
+      if (remaining.length > 0) {
+        await refreshRacePosts(env, raceId);
+        continue;
+      }
+
+      const posts = await listRacePosts(env.DB, raceId);
+      for (const post of posts) {
+        await deleteDiscordMessage(env, post.channel_id, post.message_id);
+      }
+      await deleteEmptyRaces(env.DB, [raceId]);
+    } catch (error) {
+      console.error(`Failed to clean up race ${raceId}`, error);
+    }
+  }
+}
+
+async function deleteDiscordMessage(
+  env: Env,
+  channelId: string,
+  messageId: string,
+): Promise<void> {
+  try {
+    const path = `/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`;
+    await discordApi(env, path, { method: 'DELETE' });
+  } catch (error) {
+    console.error(`Failed to delete race message ${messageId}`, error);
+  }
 }
 
 async function sendDiscordMessage(

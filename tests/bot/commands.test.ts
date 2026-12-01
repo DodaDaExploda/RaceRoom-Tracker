@@ -9,6 +9,7 @@ describe('slash command definitions', () => {
       'disconnect',
       'forgetme',
       'channels',
+      'racechannels',
       'settings',
       'pb',
       'leaderboard',
@@ -23,6 +24,15 @@ describe('slash command definitions', () => {
     const channels = commands.find((command) => command.name === 'channels');
     expect(channels?.options?.map((option) => option.name)).toEqual(['add', 'remove', 'list']);
     expect(channels?.options?.[0]?.options?.[0]?.type).toBe(ApplicationCommandOptionType.Channel);
+  });
+
+  it('uses admin-only race channel subcommands', () => {
+    const racechannels = commands.find((command) => command.name === 'racechannels');
+    expect(racechannels?.default_member_permissions).toBe('32');
+    expect(racechannels?.options?.map((option) => option.name)).toEqual(['add', 'remove', 'list']);
+    expect(racechannels?.options?.[0]?.options?.[0]?.type).toBe(
+      ApplicationCommandOptionType.Channel,
+    );
   });
 
   it('uses admin-only settings subcommands for editing and window size', () => {

@@ -1,6 +1,6 @@
-# SimHub LapTimer bot (Cloudflare Worker)
+# RaceRoom Tracker bot (Cloudflare Worker)
 
-RaceRoom-only lap-time bot built with Cloudflare Workers + D1. No WebSocket gateway: Discord slash commands use interaction webhooks, and new personal bests are posted with the Discord REST API. The SimHub plugin sends one `POST /api/laps` per valid completed lap. There is no `sim` field anywhere in the API.
+RaceRoom-only lap and race bot built with Cloudflare Workers + D1. No WebSocket gateway: Discord slash commands use interaction webhooks, and new personal bests and race results are posted with the Discord REST API. The SimHub plugin sends one `POST /api/laps` per valid completed lap and one `POST /api/races` per connected member's race result. There is no `sim` field anywhere in the API.
 
 ## Prerequisites
 
@@ -65,6 +65,12 @@ Databases upgraded from v1.0.2 also need the names/classes migration once:
 npm run db:migrate:names:remote
 ```
 
+Database upgraded to race support need the race migration once. Apply it before deploying the Worker that serves `/api/races`:
+
+```powershell
+npm run db:migrate:races:remote
+```
+
 After enabling leaderboard-only uploads, back up D1 and rebuild PBs from allowed laps only:
 
 ```powershell
@@ -100,15 +106,19 @@ Useful endpoints:
 - `GET /health` → `{ "ok": true, "service": "simhub-laptimer-bot", "raceRoomOnly": true }`
 - `POST /interactions` → signed Discord interactions
 - `POST /api/laps` → plugin lap uploads with `Authorization: Bearer <one-time-token>`
+- `POST /api/races` → plugin race-result uploads with the same bearer token
 
 ## Plugin flow
 
 1. A user runs `/connect` in a server and receives a one-time token (consent version `v1`). The token is only shown once.
 2. The user saves that token in the SimHub plugin. Each completed RaceRoom leaderboard challenge lap is sent as `POST /api/laps`.
 3. The Worker hashes the token with SHA-256, looks up the active user, deduplicates by `lapId`, updates the personal best if the lap is faster, and posts or edits an embed in every channel configured with `/channels add`.
-4. Admins control message editing with `/settings edit` and `/settings window`.
-5. `/pb`, `/leaderboard`, and `/mylaps` accept names or partial names with autocomplete; `/classes` lists known car classes. Class filtering uses each driver's best lap across cars in that class.
-6. `/disconnect` revokes the token but keeps history. `/forgetme` deletes the link and all stored laps, PBs, consent records, and announcement tracking for that user.
+4. When the same member finishes a community or ranked Race session, the plugin sends that member's own result to `POST /api/races`.
+5. Race uploads are matched by game mode, track/layout, lap count, and a start time within ten minutes. The first upload creates the race post; later uploads upsert that member's result and edit the same message.
+6. Race embeds show start position, finish position, best race lap, and total race time when every lap was observed. Admins can send races to separate channels with `/racechannels add`; otherwise the announcement channels are used.
+7. Admins control PB message editing with `/settings edit` and `/settings window`.
+8. `/pb`, `/leaderboard`, and `/mylaps` accept names or partial names with autocomplete; `/classes` lists known car classes. Class filtering uses each driver's best lap across cars in that class.
+9. `/disconnect` revokes the token but keeps history. `/forgetme` deletes the link and all stored laps, PBs, race results, consent records, and announcement tracking for that user, and re-renders or removes affected race posts.
 
 ## Development checks
 

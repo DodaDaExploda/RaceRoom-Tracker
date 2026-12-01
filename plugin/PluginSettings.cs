@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace SimHubLapTimer.Plugin
+namespace RaceRoomTracker.Plugin
 {
     /// <summary>
     /// One linked Discord server. The name is chosen by the user so they can recognise
@@ -38,8 +38,11 @@ namespace SimHubLapTimer.Plugin
         /// <summary>One entry per Discord server this install should upload to.</summary>
         public List<TokenProfile> Tokens = new List<TokenProfile>();
 
-        /// <summary>Master switch for lap capture.</summary>
+        /// <summary>Master switch for lap and race-result capture.</summary>
         public bool Enabled = true;
+
+        /// <summary>Upload the local driver's own result from community and ranked races.</summary>
+        public bool ReportRaces = true;
 
         /// <summary>Prefer R3E.Data.Shared from RREReader.dll over SimHub normalized fields.</summary>
         public bool PreferRaceRoomSharedMemory = true;

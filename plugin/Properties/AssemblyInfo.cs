@@ -1,11 +1,11 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("SimHub Lap Timer Plugin")]
-[assembly: AssemblyDescription("Captures completed RaceRoom laps in SimHub and uploads them to the lap timer bot.")]
+[assembly: AssemblyTitle("RaceRoom Tracker Plugin")]
+[assembly: AssemblyDescription("Captures RaceRoom laps and race results in SimHub and uploads them to the RaceRoom Tracker bot.")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("SimHub Lap Timer")]
-[assembly: AssemblyProduct("SimHub Lap Timer")]
+[assembly: AssemblyCompany("RaceRoom Tracker")]
+[assembly: AssemblyProduct("RaceRoom Tracker")]
 [assembly: AssemblyCopyright("Copyright © 2026")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
@@ -14,5 +14,5 @@ using System.Runtime.InteropServices;
 
 [assembly: Guid("b6f2a9c4-5d71-4a2e-9c3f-8e1a7d0b6f42")]
 
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]

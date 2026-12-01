@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace SimHubLapTimer.Plugin
+namespace RaceRoomTracker.Plugin
 {
     /// <summary>
     /// RaceRoom game-mode values that matter for upload filtering.
@@ -9,6 +9,8 @@ namespace SimHubLapTimer.Plugin
     public static class GameModeFilter
     {
         public const int LeaderboardChallenge = 1;
+        public const int Multiplayer = 5;
+        public const int MultiplayerRanked = 6;
 
         /// <summary>Only leaderboard challenge sessions may produce PB uploads.</summary>
         public static bool IsAllowed(int gameMode)
@@ -16,7 +18,13 @@ namespace SimHubLapTimer.Plugin
             return gameMode == LeaderboardChallenge;
         }
 
-        /// <summary>Human-readable mode for throttled skip diagnostics.</summary>
+        /// <summary>Community and ranked multiplayer races may produce race-result uploads.</summary>
+        public static bool IsRaceMode(int gameMode)
+        {
+            return gameMode == Multiplayer || gameMode == MultiplayerRanked;
+        }
+
+        /// <summary>Human-readable mode for payloads and throttled skip diagnostics.</summary>
         public static string Name(int gameMode)
         {
             switch (gameMode)

@@ -121,6 +121,45 @@ export const commands: CommandDefinition[] = [
     ],
   },
   {
+    name: 'racechannels',
+    description: 'Manage channels where consolidated race results are posted (defaults to announcement channels)',
+    default_member_permissions: '32',
+    dm_permission: false,
+    options: [
+      {
+        name: 'add',
+        description: 'Add a race result channel',
+        type: ApplicationCommandOptionType.Subcommand,
+        options: [
+          {
+            name: 'channel',
+            description: 'Channel to post race results in',
+            type: ApplicationCommandOptionType.Channel,
+            required: true,
+          },
+        ],
+      },
+      {
+        name: 'remove',
+        description: 'Remove a race result channel',
+        type: ApplicationCommandOptionType.Subcommand,
+        options: [
+          {
+            name: 'channel',
+            description: 'Channel to stop posting race results in',
+            type: ApplicationCommandOptionType.Channel,
+            required: true,
+          },
+        ],
+      },
+      {
+        name: 'list',
+        description: 'List race result channels and the announcement fallback',
+        type: ApplicationCommandOptionType.Subcommand,
+      },
+    ],
+  },
+  {
     name: 'settings',
     description: 'Configure how PB announcements are edited',
     default_member_permissions: '32',

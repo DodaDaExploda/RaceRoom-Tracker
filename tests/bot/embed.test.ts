@@ -29,7 +29,7 @@ describe('buildPbEmbed', () => {
     expect(embed.title).toBe('🏁 New RaceRoom PB');
     expect(embed.color).toBe(0x2ecc71);
     expect(embed.description).toBe('Driver One set a new personal best!');
-    expect(embed.footer?.text).toBe('RaceRoom · SimHub LapTimer');
+    expect(embed.footer?.text).toBe('RaceRoom · RaceRoom Tracker');
     expect(embed.timestamp).toBe('2026-11-29T12:00:00.000Z');
     expect(embed.fields?.map((field) => field.name)).toEqual([
       'Time',

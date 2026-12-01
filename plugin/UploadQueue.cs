@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace SimHubLapTimer.Plugin
+namespace RaceRoomTracker.Plugin
 {
     /// <summary>Per-server counters shown in the settings UI.</summary>
     public sealed class TokenUploadStatus
@@ -25,9 +25,10 @@ namespace SimHubLapTimer.Plugin
     /// <summary>
     /// Background uploader. DataUpdate only ever calls TryEnqueue; all HTTP work and retries
     /// happen on a dedicated task so the SimHub update thread is never blocked.
-    /// One queued lap is POSTed once per configured link token, sequentially, never batched.
+    /// Every queued lap or race result is POSTed once per configured link token, sequentially,
+    /// never batched.
     /// </summary>
-    public sealed class LapUploader
+    public sealed class UploadQueue
     {
         // Initial attempt + three retries. Delay before retry n is 250/500/1000 ms.
         private const int MaxAttempts = 4;
@@ -46,7 +47,7 @@ namespace SimHubLapTimer.Plugin
             public long FailedCount;
         }
 
-        private readonly ConcurrentQueue<LapPayload> _queue = new ConcurrentQueue<LapPayload>();
+        private readonly ConcurrentQueue<IUploadPayload> _queue = new ConcurrentQueue<IUploadPayload>();
         private readonly object _configLock = new object();
         private readonly object _statusLock = new object();
         private readonly object _clientLock = new object();
@@ -258,7 +259,7 @@ namespace SimHubLapTimer.Plugin
         }
 
         /// <summary>Called from DataUpdate. Never performs I/O and never throws.</summary>
-        public bool TryEnqueue(LapPayload payload)
+        public bool TryEnqueue(IUploadPayload payload)
         {
             if (payload == null)
                 return false;
@@ -276,8 +277,8 @@ namespace SimHubLapTimer.Plugin
                 {
                     try
                     {
-                        SimHub.Logging.Current.Warn("Lap upload queue is full (" + max +
-                            " laps); dropping laps. Total dropped: " + drops);
+                        SimHub.Logging.Current.Warn("Upload queue is full (" + max +
+                            " items); dropping uploads. Total dropped: " + drops);
                     }
                     catch (Exception) { }
                 }
@@ -387,7 +388,7 @@ namespace SimHubLapTimer.Plugin
         {
             while (!token.IsCancellationRequested)
             {
-                LapPayload payload;
+                IUploadPayload payload;
                 if (_queue.TryDequeue(out payload))
                 {
                     SetStatus("Sending");
@@ -407,7 +408,7 @@ namespace SimHubLapTimer.Plugin
                         Interlocked.Increment(ref _failedCount);
                         SetStatus("Failed");
                         SimHub.Logging.Current.Error(
-                            "SimHub Lap Timer upload failed for lap " + payload.lapId + ": " + message);
+                            "RaceRoom Tracker upload failed for " + payload.LogLabel + ": " + message);
                         continue;
                     }
 
@@ -460,9 +461,8 @@ namespace SimHubLapTimer.Plugin
                         }
                         SetStatus("OK");
                         SimHub.Logging.Current.Info(
-                            "SimHub Lap Timer uploaded lap " + payload.lapId + " to " +
-                            targets.Count.ToString(CultureInfo.InvariantCulture) + " server(s)" +
-                            " (" + payload.lapTimeMs.ToString(CultureInfo.InvariantCulture) + " ms)");
+                            "RaceRoom Tracker uploaded " + payload.LogLabel + " to " +
+                            targets.Count.ToString(CultureInfo.InvariantCulture) + " server(s)");
                     }
                     else if (successes > 0)
                     {
@@ -472,7 +472,7 @@ namespace SimHubLapTimer.Plugin
                         }
                         SetStatus("Partial");
                         SimHub.Logging.Current.Warn(
-                            "SimHub Lap Timer uploaded lap " + payload.lapId + " to " +
+                            "RaceRoom Tracker uploaded " + payload.LogLabel + " to " +
                             successes.ToString(CultureInfo.InvariantCulture) + " of " +
                             targets.Count.ToString(CultureInfo.InvariantCulture) + " server(s)");
                     }
@@ -480,7 +480,7 @@ namespace SimHubLapTimer.Plugin
                     {
                         SetStatus("Failed");
                         SimHub.Logging.Current.Error(
-                            "SimHub Lap Timer upload failed for lap " + payload.lapId +
+                            "RaceRoom Tracker upload failed for " + payload.LogLabel +
                             " on all " + targets.Count.ToString(CultureInfo.InvariantCulture) +
                             " server(s): " + LastError);
                     }
@@ -499,7 +499,7 @@ namespace SimHubLapTimer.Plugin
             }
         }
 
-        private async Task<bool> SendWithRetryAsync(string baseUrl, Target target, LapPayload payload, CancellationToken token)
+        private async Task<bool> SendWithRetryAsync(string baseUrl, Target target, IUploadPayload payload, CancellationToken token)
         {
             if (string.IsNullOrWhiteSpace(target.Token))
             {
@@ -507,7 +507,7 @@ namespace SimHubLapTimer.Plugin
                 return false;
             }
 
-            string endpoint = baseUrl + "/api/laps";
+            string endpoint = baseUrl + payload.Endpoint;
             string json = payload.ToJson();
 
             for (int attempt = 0; attempt < MaxAttempts; attempt++)
@@ -543,7 +543,7 @@ namespace SimHubLapTimer.Plugin
                 {
                     if (token.IsCancellationRequested)
                         return false;
-                    SetTargetError(target, "Lap upload was cancelled.");
+                    SetTargetError(target, "Upload was cancelled.");
                 }
                 catch (Exception ex)
                 {

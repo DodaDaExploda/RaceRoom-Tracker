@@ -3,6 +3,7 @@ import {
   computePbOutcome,
   formatDelta,
   formatDiscordTimestamp,
+  formatDuration,
   formatLapTime,
 } from '../../bot/src/pb';
 
@@ -16,6 +17,16 @@ describe('formatLapTime', () => {
   it('falls back to zero for non-finite or negative values', () => {
     expect(formatLapTime(-5)).toBe('0:00.000');
     expect(formatLapTime(Number.NaN)).toBe('0:00.000');
+  });
+});
+
+describe('formatDuration', () => {
+  it('uses m:ss.mmm below one hour', () => {
+    expect(formatDuration(93_000)).toBe('1:33.000');
+  });
+
+  it('adds hours for long races', () => {
+    expect(formatDuration(3_930_123)).toBe('1:05:30.123');
   });
 });
 

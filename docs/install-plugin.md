@@ -1,4 +1,4 @@
-# Installing the SimHub plugin
+# Installing the RaceRoom Tracker plugin
 
 ## Prerequisites
 
@@ -9,10 +9,11 @@
 
 ## Install the prebuilt DLL
 
-1. Download `SimHubLapTimer.Plugin.dll` from the repository's GitHub Release (or from `dist/` in a source checkout).
+1. Download `RaceRoomTracker.Plugin.dll` from the repository's GitHub Release (or from `dist/` in a source checkout).
 2. Close SimHub.
-3. Copy the DLL into the SimHub install directory, for example `C:\Program Files (x86)\SimHub`.
-4. Start SimHub and continue with the settings steps below.
+3. Delete any old `SimHubLapTimer.Plugin.dll` from the SimHub install directory. Keeping both DLLs would make both plugins upload.
+4. Copy the new DLL into the SimHub install directory, for example `C:\Program Files (x86)\SimHub`.
+5. Start SimHub and continue with the settings steps below.
 
 The compiled DLL contains no server URL, Discord ID, database ID, or token. You must enter your own Worker URL and link tokens in the settings.
 
@@ -33,22 +34,22 @@ Restart Visual Studio after running `setx` so the new environment variable is vi
 
 Then:
 
-1. Open `plugin/SimHubLapTimer.Plugin.csproj` in Visual Studio.
+1. Open `plugin/RaceRoomTracker.Plugin.csproj` in Visual Studio.
 2. Select **Release**.
 3. Build. The post-build step copies the plugin DLL into the SimHub install directory.
 
 Or with MSBuild:
 
 ```powershell
-msbuild plugin\SimHubLapTimer.Plugin.csproj /p:Configuration=Release
+msbuild plugin\RaceRoomTracker.Plugin.csproj /p:Configuration=Release
 ```
 
 ## Install
 
 1. Close SimHub if it is running.
-2. Ensure `SimHubLapTimer.Plugin.dll` is in the SimHub install directory (for example `C:\Program Files (x86)\SimHub`).
+2. Delete any old `SimHubLapTimer.Plugin.dll`, then ensure `RaceRoomTracker.Plugin.dll` is in the SimHub install directory (for example `C:\Program Files (x86)\SimHub`).
 3. Start SimHub.
-4. Open the plugin settings page for **SimHub Lap Timer**.
+4. Open the plugin settings page for **RaceRoom Tracker**.
 5. Configure:
 
    | Setting | Value |
@@ -56,12 +57,20 @@ msbuild plugin\SimHubLapTimer.Plugin.csproj /p:Configuration=Release
    | Bot Base URL | Your Worker URL, e.g. `https://simhub-laptimer-bot.<account>.workers.dev` |
    | Linked Discord servers | One named token per server, from Discord `/connect` |
    | Enabled | On |
-   | Prefer RaceRoom Shared Memory | Required for leaderboard-only filtering |
+   | Report my result from community and ranked races | Recommended; posts your own result when a RaceRoom online race ends |
+   | Use RaceRoom shared memory | Required for game-mode and race filtering |
    | Driver Override | Optional; overrides the reported driver name |
 
 6. Click **Add server**, paste the token from `/connect`, and type a name such as `Friends server`. Repeat for every Discord server you want to upload to.
 7. Click **Test all servers**. Each row should show an OK status.
-8. Start RaceRoom and complete a valid **Leaderboard Challenge** lap. The lap is uploaded once per configured server. Other game modes are ignored.
+8. Start RaceRoom and complete a valid **Leaderboard Challenge** lap or finish a community/ranked race. Each upload is sent once per configured server. Other game modes are ignored.
+
+## Upgrading from SimHub LapTimer
+
+- The plugin was renamed to **RaceRoom Tracker**. Remove the old DLL before installing the new one.
+- Existing bot URLs and link tokens are imported automatically from `RaceRoomLapPlugin.GeneralSettings.json` on first start. The old settings file is left in place.
+- Existing dashboards keep working because the original `LapTimerStatus`, `LapTimerTargets`, `LapTimerQueued`, `LapTimerSent`, and `LapTimerFailed` bindings are still exposed. New dashboards can use the matching `RaceRoomTracker*` names.
+- The SimHub action `TestConnection` and the `LapUploadQueued` event keep working; race results also raise `RaceUploadQueued`.
 
 ## Multiple Discord servers
 
@@ -88,16 +97,21 @@ For each valid completed lap the plugin sends a small JSON event:
 - session type and RaceRoom game mode
 - recorded timestamp
 
-Invalid laps, replays, spectator laps, and non-leaderboard game modes are ignored.
+For each community or ranked Race session the plugin sends one result for its own
+driver: race start/finish time, track/layout, lap count, field size, and the driver's
+start position, finish position, finish status, completed laps, best lap, and total
+race time (when it can be calculated).
+
+Invalid laps, replays, spectator laps, non-leaderboard PB laps, and non-race sessions are ignored.
 
 ## Security note
 
-Each link token grants this plugin permission to upload laps for one Discord user in one server. Treat every token like a password. If one leaks, run `/disconnect` in that server and generate a new one with `/connect`, then replace it in the plugin.
+Each link token grants this plugin permission to upload laps and race results for one Discord user in one server. Treat every token like a password. If one leaks, run `/disconnect` in that server and generate a new one with `/connect`, then replace it in the plugin.
 
 ## Troubleshooting
 
 - **No laps appear**: confirm the game name is recognized as RaceRoom, the plugin is enabled, and at least one token is present and valid with `/status` in Discord.
 - **One server works but another does not**: check that server's row in **Test all servers**; a rejected token shows `FAIL (HTTP 401)`. Generate a new token with `/connect` in that server and replace it.
 - **Test connection fails**: check the Bot Base URL has no trailing path and that the Worker is deployed.
-- **Wrong driver name**: set `Driver Override`. Keep RaceRoom shared memory enabled; leaderboard-only filtering needs it.
+- **Wrong driver name**: set `Driver Override`. Keep RaceRoom shared memory enabled; game-mode and race filtering need it.
 - **Duplicate announcements should not happen**: laps are deduplicated by RaceRoom/SimHub lap ID.

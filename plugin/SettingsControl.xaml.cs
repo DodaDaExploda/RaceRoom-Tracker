@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
-namespace SimHubLapTimer.Plugin
+namespace RaceRoomTracker.Plugin
 {
     /// <summary>
     /// Settings UI. Uses only standard WPF controls so no SimHub style resources are required.
@@ -30,7 +30,7 @@ namespace SimHubLapTimer.Plugin
         private string _testResult = "";
         private DateTime _testResultUntilUtc;
 
-        public RaceRoomLapPlugin Plugin { get; private set; }
+        public RaceRoomTrackerPlugin Plugin { get; private set; }
 
         public SettingsControl()
         {
@@ -42,7 +42,7 @@ namespace SimHubLapTimer.Plugin
             Unloaded += SettingsControl_Unloaded;
         }
 
-        public SettingsControl(RaceRoomLapPlugin plugin) : this()
+        public SettingsControl(RaceRoomTrackerPlugin plugin) : this()
         {
             Plugin = plugin;
             LoadFromSettings();
@@ -58,6 +58,7 @@ namespace SimHubLapTimer.Plugin
             _loading = true;
             UrlTextBox.Text = Plugin.Settings.BotBaseUrl ?? "";
             EnabledCheckBox.IsChecked = Plugin.Settings.Enabled;
+            ReportRacesCheckBox.IsChecked = Plugin.Settings.ReportRaces;
             PreferSharedCheckBox.IsChecked = Plugin.Settings.PreferRaceRoomSharedMemory;
             DriverOverrideTextBox.Text = Plugin.Settings.DriverOverride ?? "";
             MaxQueueTextBox.Text = Plugin.Settings.MaxQueueSize.ToString(CultureInfo.InvariantCulture);
@@ -186,6 +187,7 @@ namespace SimHubLapTimer.Plugin
                 Plugin.Settings.Tokens = new List<TokenProfile>();
 
             Plugin.Settings.Enabled = EnabledCheckBox.IsChecked.GetValueOrDefault();
+            Plugin.Settings.ReportRaces = ReportRacesCheckBox.IsChecked.GetValueOrDefault();
             Plugin.Settings.PreferRaceRoomSharedMemory = PreferSharedCheckBox.IsChecked.GetValueOrDefault();
             Plugin.Settings.DriverOverride = DriverOverrideTextBox.Text.Trim();
 

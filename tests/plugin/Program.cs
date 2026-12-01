@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace SimHubLapTimer.Plugin.Tests
+namespace RaceRoomTracker.Plugin.Tests
 {
     /// <summary>
     /// Dependency-free checks for link-token migration and multi-server upload behaviour.
@@ -34,7 +34,14 @@ namespace SimHubLapTimer.Plugin.Tests
             TestGameModeFilter();
             TestGameModePayload();
             TestNamePayload();
+            TestRacePayloadJson();
+            TestRaceTrackerCapturesFullRace();
+            TestRaceTrackerOmitsTotalWhenJoinedLate();
+            TestRaceTrackerReportsDnf();
+            TestRaceTrackerEmitsOnceAtCheckered();
+            TestRaceTrackerIgnoresNonRaceSessions();
             await TestTwoTokensAndRemovalAsync().ConfigureAwait(false);
+            await TestRaceUploadAsync().ConfigureAwait(false);
         }
 
         private static void TestLegacyMigration()
@@ -88,7 +95,7 @@ namespace SimHubLapTimer.Plugin.Tests
                     new TokenProfile { Id = "b", Name = "Test B", Token = "beta" }
                 };
 
-                var uploader = new LapUploader();
+                var uploader = new UploadQueue();
                 uploader.Configure(url, profiles, 5, 10);
                 Check(uploader.TargetCount == 2, "two configured targets");
                 uploader.Start();
@@ -140,10 +147,132 @@ namespace SimHubLapTimer.Plugin.Tests
                 "LeaderboardChallenge is allowed");
             Check(!GameModeFilter.IsAllowed(0), "TrackTest is excluded");
             Check(!GameModeFilter.IsAllowed(3), "SingleRace is excluded");
-            Check(!GameModeFilter.IsAllowed(5), "Multiplayer is excluded");
+            Check(!GameModeFilter.IsAllowed(5), "Multiplayer is excluded from PB uploads");
             Check(!GameModeFilter.IsAllowed(7), "TryBeforeYouBuy is excluded");
             Check(!GameModeFilter.IsAllowed(-1), "Unavailable is excluded");
+            Check(GameModeFilter.IsRaceMode(5), "community multiplayer races are reported");
+            Check(GameModeFilter.IsRaceMode(6), "ranked multiplayer races are reported");
+            Check(!GameModeFilter.IsRaceMode(1), "leaderboard challenge is not a race report");
             Check(GameModeFilter.Name(1) == "LeaderboardChallenge", "game mode name is readable");
+            Check(GameModeFilter.Name(6) == "MultiplayerRanked", "ranked mode name is readable");
+        }
+
+        private static void TestRacePayloadJson()
+        {
+            RaceResultPayload payload = MakeRacePayload();
+            string json = payload.ToJson();
+
+            Check(payload.Endpoint == "/api/races", "race payload uses the race endpoint");
+            Check(json.Contains("\"gameMode\":\"MultiplayerRanked\""), "race payload has game mode");
+            Check(json.Contains("\"startedAt\":\"2026-11-30T18:00:00.000Z\""), "race payload has start");
+            Check(json.Contains("\"startPosition\":4"), "race payload has start position");
+            Check(json.Contains("\"finishPosition\":2"), "race payload has finish position");
+            Check(json.Contains("\"finishStatus\":\"Finished\""), "race payload has finish status");
+            Check(json.Contains("\"totalTimeMs\":93000"), "race payload has total time");
+            Check(json.Contains("\"driver\":{"), "race payload nests the driver result");
+
+            var noTotal = MakeRacePayload();
+            noTotal.driver.totalTimeMs = null;
+            Check(noTotal.ToJson().Contains("\"totalTimeMs\":null"), "missing total time is null");
+        }
+
+        private static void TestRaceTrackerCapturesFullRace()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 18, 0, 0, DateTimeKind.Utc);
+
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(5, 0, 4, 1, 0, 30000));
+            Check(payload == null, "green flag does not emit");
+
+            ObserveRace(tracker, ref now, RaceSample(5, 1, 3, 1, 30000, 30000));
+            ObserveRace(tracker, ref now, RaceSample(5, 2, 2, 1, 31000, 30000));
+            payload = ObserveRace(tracker, ref now, RaceSample(6, 3, 2, 2, 32000, 30000));
+
+            Check(payload != null, "finished race emits once");
+            if (payload == null) return;
+            Check(payload.gameMode == "MultiplayerRanked", "ranked mode is reported");
+            Check(payload.driver.startPosition == 4, "start position captured at green");
+            Check(payload.driver.finishPosition == 2, "finish position captured");
+            Check(payload.driver.finishStatus == "Finished", "finish status captured");
+            Check(payload.driver.bestLapMs == 30000, "best lap captured");
+            Check(payload.driver.totalTimeMs == 93000, "total time is the sum of observed laps");
+            Check(payload.sessionLaps == 3, "race distance is included");
+            Check(payload.participantCount == 2, "human field size is included");
+            Check(payload.fieldFingerprint.Length == 64, "field fingerprint is a sha-256 hex string");
+            Check(payload.startedAt == "2026-11-30T18:00:00.000Z", "green time is the start time");
+        }
+
+        private static void TestRaceTrackerOmitsTotalWhenJoinedLate()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 19, 0, 0, DateTimeKind.Utc);
+
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(5, 1, 6, 1, 0, 31000));
+            Check(payload == null, "joined mid-race does not emit immediately");
+
+            ObserveRace(tracker, ref now, RaceSample(5, 2, 5, 1, 31000, 31000));
+            payload = ObserveRace(tracker, ref now, RaceSample(6, 3, 5, 2, 32000, 31000));
+
+            Check(payload != null, "late join still reports the result");
+            if (payload == null) return;
+            Check(payload.driver.startPosition == null, "start position is unknown when joined late");
+            Check(payload.driver.totalTimeMs == null, "total time is omitted without every lap");
+            Check(payload.driver.bestLapMs == 31000, "best lap is still reported");
+        }
+
+        private static void TestRaceTrackerReportsDnf()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 20, 0, 0, DateTimeKind.Utc);
+
+            ObserveRace(tracker, ref now, RaceSample(5, 0, 4, 1, 0, 0));
+            ObserveRace(tracker, ref now, RaceSample(5, 1, 8, 1, 0, 0));
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(5, 1, 9, 3, 0, 0));
+
+            Check(payload != null, "DNF emits without waiting for checkered");
+            if (payload == null) return;
+            Check(payload.driver.finishStatus == "DNF", "DNF status is reported");
+            Check(payload.driver.finishPosition == 9, "DNF finish position is reported");
+            Check(payload.driver.totalTimeMs == null, "DNF has no total time");
+        }
+
+        private static void TestRaceTrackerEmitsOnceAtCheckered()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 21, 0, 0, DateTimeKind.Utc);
+
+            ObserveRace(tracker, ref now, RaceSample(5, 0, 4, 1, 0, 30000));
+            now = now.AddSeconds(1);
+            ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 1, 0, 30000));
+            now = now.AddSeconds(16);
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 1, 0, 30000));
+
+            Check(payload != null, "checkered emits after the grace period");
+            if (payload == null) return;
+            Check(payload.driver.finishStatus == "Unknown", "missing status is explicit");
+            Check(payload.driver.finishPosition == 2, "checkered position is used");
+
+            now = now.AddSeconds(1);
+            Check(ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 1, 0, 30000)) == null,
+                "a race emits only once");
+
+            ObserveRace(tracker, ref now, RaceSample(1, 0, 0, 1, 0, 0));
+            Check(ObserveRace(tracker, ref now, RaceSample(5, 0, 3, 1, 0, 29000)) == null,
+                "tracker resets after the session");
+        }
+
+        private static void TestRaceTrackerIgnoresNonRaceSessions()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 22, 0, 0, DateTimeKind.Utc);
+
+            RaceSessionSample practice = RaceSample(5, 0, 1, 1, 0, 30000);
+            practice.SessionType = 0;
+            Check(ObserveRace(tracker, ref now, practice) == null, "practice is ignored");
+
+            RaceSessionSample singleRace = RaceSample(6, 3, 1, 2, 30000, 30000);
+            singleRace.GameMode = 3;
+            Check(ObserveRace(tracker, ref now, singleRace) == null, "offline single race is ignored");
         }
 
         private static void TestGameModePayload()
@@ -181,6 +310,135 @@ namespace SimHubLapTimer.Plugin.Tests
                 sessionType = "Qualify",
                 gameMode = "LeaderboardChallenge",
                 recordedAt = "2026-11-30T12:00:00.000Z"
+            };
+        }
+
+        private static async Task TestRaceUploadAsync()
+        {
+            using (var server = new RecordingServer())
+            {
+                server.Start();
+                string url = "http://127.0.0.1:" + server.Port.ToString();
+
+                var uploader = new UploadQueue();
+                uploader.Configure(
+                    url,
+                    new List<TokenProfile>
+                    {
+                        new TokenProfile { Id = "race", Name = "Race server", Token = "race-token" }
+                    },
+                    5,
+                    10);
+                uploader.Start();
+
+                Check(uploader.TryEnqueue(MakeRacePayload()), "enqueue race result");
+                Check(WaitUntil(() => uploader.SentCount == 1, 10000), "race delivery succeeded");
+
+                List<RecordedRequest> requests = server.Snapshot()
+                    .Where(r => r.Path == "/api/races").ToList();
+                Check(requests.Count == 1, "race result posts to /api/races");
+                Check(requests.Count == 1 && requests[0].Authorization == "Bearer race-token",
+                    "race result uses the link token");
+                Check(requests.Count == 1 && requests[0].Body.Contains("\"MultiplayerRanked\""),
+                    "race result body is sent");
+
+                uploader.Stop();
+            }
+        }
+
+        private static RaceResultPayload ObserveRace(
+            RaceSessionTracker tracker,
+            ref DateTime now,
+            RaceSessionSample sample)
+        {
+            return tracker.Observe(sample, now);
+        }
+
+        private static RaceSessionSample RaceSample(
+            int phase,
+            int completedLaps,
+            int position,
+            int finishStatus,
+            int previousLapMs,
+            int bestLapMs)
+        {
+            var local = new RaceDriverSample
+            {
+                UserId = 101,
+                SlotId = 1,
+                Name = "Tester",
+                CarNumber = 7,
+                CarId = 3,
+                CarClassId = 4,
+                Place = position,
+                FinishStatus = finishStatus,
+                CompletedLaps = completedLaps,
+                BestLapMs = bestLapMs
+            };
+
+            var other = new RaceDriverSample
+            {
+                UserId = 202,
+                SlotId = 2,
+                Name = "Other driver",
+                CarNumber = 8,
+                CarId = 5,
+                CarClassId = 4,
+                Place = 1,
+                FinishStatus = 2,
+                CompletedLaps = completedLaps,
+                BestLapMs = 29000
+            };
+
+            return new RaceSessionSample
+            {
+                GameMode = RaceSessionTracker.ModeMultiplayerRanked,
+                SessionType = RaceSessionTracker.SessionRace,
+                SessionPhase = phase,
+                SessionIteration = 1,
+                TrackId = 1,
+                LayoutId = 2,
+                TrackName = "Test Track",
+                LayoutName = "Test Layout",
+                NumberOfLaps = 3,
+                LocalPosition = position,
+                LocalFinishStatus = finishStatus,
+                LocalCompletedLaps = completedLaps,
+                PreviousLapTimeMs = previousLapMs,
+                LocalBestLapMs = bestLapMs,
+                LocalDriver = local,
+                Drivers = new List<RaceDriverSample> { local, other }
+            };
+        }
+
+        private static RaceResultPayload MakeRacePayload()
+        {
+            return new RaceResultPayload
+            {
+                gameMode = "MultiplayerRanked",
+                trackId = 1,
+                layoutId = 2,
+                trackName = "Test Track",
+                layoutName = "Test Layout",
+                sessionLaps = 3,
+                startedAt = "2026-11-30T18:00:00.000Z",
+                finishedAt = "2026-11-30T18:24:12.000Z",
+                fieldFingerprint = new string('a', 64),
+                participantCount = 2,
+                driver = new RaceDriverResult
+                {
+                    raceRoomUserId = 101,
+                    playerName = "Tester",
+                    carNumber = 7,
+                    carId = 3,
+                    carClassId = 4,
+                    startPosition = 4,
+                    finishPosition = 2,
+                    finishStatus = "Finished",
+                    completedLaps = 3,
+                    bestLapMs = 30000,
+                    totalTimeMs = 93000
+                }
             };
         }
 

@@ -27,6 +27,62 @@ export interface LapPayload {
   recordedAt: string;
 }
 
+/** One driver's own result in a RaceRoom online race. */
+export interface RaceDriverPayload {
+  raceRoomUserId: number;
+  playerName: string;
+  carNumber: number;
+  carId: number;
+  carClassId: number;
+  startPosition: number | null;
+  finishPosition: number | null;
+  finishStatus: string;
+  completedLaps: number;
+  bestLapMs: number | null;
+  totalTimeMs: number | null;
+}
+
+/**
+ * One POST body sent by the RaceRoom plugin for its own driver's race result.
+ * The worker consolidates uploads that describe the same race into one embed.
+ */
+export interface RacePayload {
+  gameMode: string;
+  trackId: number;
+  layoutId: number;
+  trackName: string;
+  layoutName: string;
+  sessionLaps: number;
+  startedAt: string;
+  finishedAt: string;
+  fieldFingerprint: string;
+  participantCount: number;
+  driver: RaceDriverPayload;
+}
+
+/** One driver line in a race embed. */
+export interface RaceEmbedParticipant {
+  name: string;
+  startPosition: number | null;
+  finishPosition: number | null;
+  finishStatus: string;
+  bestLapMs: number | null;
+  totalTimeMs: number | null;
+}
+
+/** All values needed to build a consolidated race embed. */
+export interface RaceEmbedData {
+  guildId: string;
+  raceId: number;
+  gameMode: string;
+  trackName: string;
+  layoutName: string;
+  sessionLaps: number;
+  startedAt: string;
+  participantCount: number;
+  participants: RaceEmbedParticipant[];
+}
+
 export interface LinkedUser {
   guild_id: string;
   discord_user_id: string;
