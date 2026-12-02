@@ -53,7 +53,7 @@ Deploy your own Worker and D1 database, create a Discord application/bot, regist
 - [Privacy and consent](docs/privacy-and-consent.md)
 - [Publishing a release](docs/publishing.md)
 
-The Worker configuration in `bot/wrangler.toml` contains placeholders. Replace them with your own values before deploying. Never commit your bot token.
+The tracked Worker configuration in `bot/wrangler.toml` contains placeholders. Copy it to the gitignored `bot/wrangler.local.toml` and put your own values there before deploying. Never commit your bot token or a real public key/D1 ID. See the [Bot source README](bot/README.md).
 
 ## Repository layout
 
