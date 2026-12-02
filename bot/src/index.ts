@@ -1,3 +1,4 @@
+import { isDiscordPublicKey } from './auth';
 import { jsonResponse } from './http';
 import { handleInteraction } from './interactions';
 import { handleLapIngestion } from './laps';
@@ -9,7 +10,14 @@ const worker: ExportedHandler<Env> = {
     const url = new URL(request.url);
 
     if (request.method === 'GET' && url.pathname === '/health') {
-      return jsonResponse({ ok: true, service: 'simhub-laptimer-bot', raceRoomOnly: true });
+      return jsonResponse({
+        ok: true,
+        service: 'simhub-laptimer-bot',
+        raceRoomOnly: true,
+        // Booleans only: lets a misconfigured deploy be spotted with one curl.
+        discordPublicKeyConfigured: isDiscordPublicKey(env.DISCORD_PUBLIC_KEY),
+        discordBotTokenConfigured: Boolean(env.DISCORD_BOT_TOKEN?.trim()),
+      });
     }
 
     if (request.method === 'POST' && url.pathname === '/api/laps') {

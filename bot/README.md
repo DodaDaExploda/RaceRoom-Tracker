@@ -24,20 +24,28 @@ node 'D:\Program Files\NodeJS\node_modules\npm\bin\npm-cli.js' install
 
 ## Configure `wrangler.toml`
 
-1. Create the D1 database and copy the returned `database_id` into `wrangler.toml`:
+The tracked `wrangler.toml` intentionally contains placeholders so it is safe to share. For your own deployment, copy it to an untracked `wrangler.local.toml` (already gitignored) and put the real values there:
+
+```powershell
+Copy-Item wrangler.toml wrangler.local.toml
+```
+
+1. Create the D1 database and copy the returned `database_id` into `wrangler.local.toml`:
 
    ```powershell
    npm run db:create
    ```
 
-2. In the Discord Developer Portal, copy the application's **Public Key** and **Application ID** into the `[vars]` section of `wrangler.toml`. These are public-ish values, not secrets.
+2. In the Discord Developer Portal, copy the application's **Public Key** and **Application ID** into `wrangler.local.toml`.
 
-3. Set secrets (never put these in `wrangler.toml`):
+3. Set secrets (never put these in any TOML file):
 
    ```powershell
    npx wrangler secret put DISCORD_BOT_TOKEN
    npx wrangler secret put DISCORD_GUILD_ID  # optional: only for instant guild command registration
    ```
+
+> **Do not deploy the tracked `wrangler.toml`.** Wrangler replaces the Worker's vars with the values in the config it deploys. Deploying the placeholder file overwrites `DISCORD_PUBLIC_KEY` with `REPLACE_WITH_YOUR_DISCORD_PUBLIC_KEY` (and deletes any same-named secret), so every interaction fails signature verification — slash commands and autocomplete then fail to load. `npm run deploy` uses `wrangler.local.toml` and refuses to run if it is missing or still contains placeholders.
 
 ## Apply the D1 schema
 
@@ -103,7 +111,7 @@ https://<your-worker-domain>/interactions
 
 Useful endpoints:
 
-- `GET /health` → `{ "ok": true, "service": "simhub-laptimer-bot", "raceRoomOnly": true }`
+- `GET /health` → `{ "ok": true, "service": "simhub-laptimer-bot", "raceRoomOnly": true, "discordPublicKeyConfigured": true, "discordBotTokenConfigured": true }`
 - `POST /interactions` → signed Discord interactions
 - `POST /api/laps` → plugin lap uploads with `Authorization: Bearer <one-time-token>`
 - `POST /api/races` → plugin race-result uploads with the same bearer token

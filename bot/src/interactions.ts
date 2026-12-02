@@ -1,5 +1,5 @@
 import { MAX_EDIT_WINDOW, MIN_EDIT_WINDOW } from './announcements';
-import { generateLinkToken, sha256Hex, verifyDiscordSignature } from './auth';
+import { generateLinkToken, isDiscordPublicKey, sha256Hex, verifyDiscordSignature } from './auth';
 import {
   addAnnouncementChannel,
   addRaceChannel,
@@ -96,6 +96,13 @@ function requireGuild(interaction: Interaction): string | null {
   return interaction.guild_id ?? null;
 }
 
+/**
+ * Discord gives autocomplete handlers about 3 seconds to respond. Cap the DB
+ * work well inside that so a slow/cold D1 query cannot turn into "options
+ * failed to load"; the handler still answers with an empty choice list.
+ */
+const AUTOCOMPLETE_TIMEOUT_MS = 1500;
+
 function firstReadable(fallback: string, ...values: Array<string | null | undefined>): string {
   for (const value of values) {
     const trimmed = value?.trim();
@@ -189,6 +196,22 @@ function autocompleteResponse(candidates: LookupCandidate[]): Response {
         value: String(candidate.id),
       })),
     },
+  });
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
   });
 }
 
@@ -300,33 +323,58 @@ async function handleAutocomplete(interaction: Interaction, env: Env): Promise<R
   const focused = options?.find((option) => option.focused === true);
   if (!focused || typeof focused.value !== 'string') return autocompleteResponse([]);
 
+  const started = Date.now();
   const query = focused.value;
   let candidates: LookupCandidate[] = [];
 
-  switch (focused.name) {
-    case 'track':
-      candidates = trackCandidates(await listTracks(env.DB));
-      break;
-    case 'layout': {
-      const tracks = await listTracks(env.DB);
-      const trackInput = stringOption(options, 'track');
-      const trackResult = trackInput
-        ? resolveLookup(trackInput, trackCandidates(tracks))
-        : null;
-      const scoped = trackResult?.item
-        ? tracks.filter((row) => row.track_id === trackResult.item?.id)
-        : tracks;
-      candidates = layoutCandidates(scoped);
-      break;
-    }
-    case 'car':
-      candidates = carCandidates(await listCars(env.DB));
-      break;
-    case 'class':
-      candidates = classCandidates(await listCarClasses(env.DB));
-      break;
-    default:
-      return autocompleteResponse([]);
+  try {
+    candidates = await withTimeout(
+      (async () => {
+        switch (focused.name) {
+          case 'track':
+            return trackCandidates(await listTracks(env.DB));
+          case 'layout': {
+            const tracks = await listTracks(env.DB);
+            const trackInput = stringOption(options, 'track');
+            const trackResult = trackInput
+              ? resolveLookup(trackInput, trackCandidates(tracks))
+              : null;
+            const scoped = trackResult?.item
+              ? tracks.filter((row) => row.track_id === trackResult.item?.id)
+              : tracks;
+            return layoutCandidates(scoped);
+          }
+          case 'car':
+            return carCandidates(await listCars(env.DB));
+          case 'class':
+            return classCandidates(await listCarClasses(env.DB));
+          default:
+            return [] as LookupCandidate[];
+        }
+      })(),
+      AUTOCOMPLETE_TIMEOUT_MS,
+      [] as LookupCandidate[],
+    );
+  } catch (error) {
+    console.error('Autocomplete lookup failed', {
+      field: focused.name,
+      guildId,
+      ms: Date.now() - started,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return autocompleteResponse([]);
+  }
+
+  const elapsedMs = Date.now() - started;
+  if (elapsedMs >= AUTOCOMPLETE_TIMEOUT_MS) {
+    console.warn('Autocomplete timed out', { field: focused.name, guildId, ms: elapsedMs });
+  } else if (elapsedMs > 1000) {
+    console.warn('Autocomplete slow', {
+      field: focused.name,
+      guildId,
+      ms: elapsedMs,
+      candidates: candidates.length,
+    });
   }
 
   return autocompleteResponse(suggestLookup(query, candidates, 25));
@@ -347,10 +395,20 @@ export async function handleInteraction(
   const body = await request.text();
   let publicKey: string;
   try {
-    publicKey = requireEnvValue(env.DISCORD_PUBLIC_KEY, 'DISCORD_PUBLIC_KEY');
+    publicKey = requireEnvValue(env.DISCORD_PUBLIC_KEY, 'DISCORD_PUBLIC_KEY').trim();
   } catch (error) {
     console.error('Discord configuration error', error);
-    return jsonResponse({ error: 'Bot is not configured' }, 500);
+    return jsonResponse({ error: 'Bot is not configured' }, 503);
+  }
+
+  if (!isDiscordPublicKey(publicKey)) {
+    console.error('Discord configuration error', {
+      variable: 'DISCORD_PUBLIC_KEY',
+      reason: 'expected 64 hex characters (32-byte Ed25519 key)',
+      length: publicKey.length,
+      placeholder: /replace/i.test(publicKey),
+    });
+    return jsonResponse({ error: 'Bot is not configured' }, 503);
   }
 
   const verified = await verifyDiscordSignature(publicKey, signature, timestamp, body);

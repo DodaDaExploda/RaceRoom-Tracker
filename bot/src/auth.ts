@@ -19,6 +19,17 @@ export function hexToBytes(hex: string): Uint8Array {
   return bytes;
 }
 
+/**
+ * Discord signs interactions with a 32-byte Ed25519 public key, encoded as 64
+ * hex characters. Detect missing/placeholder/truncated bindings before they
+ * reach hexToBytes, where they would only surface as a generic 401.
+ */
+export function isDiscordPublicKey(value: string | null | undefined): boolean {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  return trimmed.length === 64 && /^[0-9a-fA-F]+$/.test(trimmed);
+}
+
 /** 32 random bytes encoded as unpadded base64url: a one-time plugin token. */
 export function generateLinkToken(): string {
   return bytesToBase64url(crypto.getRandomValues(new Uint8Array(32)));

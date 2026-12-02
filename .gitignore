@@ -5,6 +5,7 @@ bot/.wrangler/
 bot/.dev.vars
 bot/.env
 bot/.env.*
+bot/wrangler.local.toml
 
 # Visual Studio / .NET build output
 .vs/

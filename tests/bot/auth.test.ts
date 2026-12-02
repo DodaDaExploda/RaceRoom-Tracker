@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bytesToBase64url, hexToBytes, verifyDiscordSignature } from '../../bot/src/auth';
+import {
+  bytesToBase64url,
+  hexToBytes,
+  isDiscordPublicKey,
+  verifyDiscordSignature,
+} from '../../bot/src/auth';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -13,6 +18,22 @@ describe('hexToBytes', () => {
   it('rejects malformed hex', () => {
     expect(() => hexToBytes('abc')).toThrow('Invalid hex string');
     expect(() => hexToBytes('zz')).toThrow('Invalid hex string');
+  });
+});
+
+describe('isDiscordPublicKey', () => {
+  it('accepts a 32-byte key encoded as 64 hex characters', () => {
+    expect(isDiscordPublicKey('aB'.repeat(32))).toBe(true);
+    expect(isDiscordPublicKey(`  ${'00'.repeat(32)}  `)).toBe(true);
+  });
+
+  it('rejects placeholders, missing values, and malformed keys', () => {
+    expect(isDiscordPublicKey('REPLACE_WITH_YOUR_DISCORD_PUBLIC_KEY')).toBe(false);
+    expect(isDiscordPublicKey('')).toBe(false);
+    expect(isDiscordPublicKey(undefined)).toBe(false);
+    expect(isDiscordPublicKey(null)).toBe(false);
+    expect(isDiscordPublicKey('00'.repeat(31))).toBe(false);
+    expect(isDiscordPublicKey('zz'.repeat(32))).toBe(false);
   });
 });
 
