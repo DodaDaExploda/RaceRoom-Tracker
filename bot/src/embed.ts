@@ -2,6 +2,7 @@ import { formatDelta, formatDiscordTimestamp, formatDuration, formatLapTime } fr
 import type {
   DiscordEmbed,
   PbEmbedData,
+  PluginReleaseNotes,
   RaceEmbedData,
   RaceEmbedParticipant,
 } from './types';
@@ -45,6 +46,32 @@ export function buildPbEmbed(data: PbEmbedData): DiscordEmbed {
   };
 }
 
+/** A one-off announcement for a new plugin build. */
+export function buildPluginReleaseEmbed(data: PluginReleaseNotes): DiscordEmbed {
+  return {
+    title: `🔧 RaceRoom Tracker plugin v${data.version}`,
+    color: 0xe67e22,
+    description: data.summary,
+    fields: [
+      {
+        name: 'What changed',
+        value: data.changes.map((change) => `• ${change}`).join('\n'),
+        inline: false,
+      },
+      { name: 'Latest version', value: `v${data.version}`, inline: true },
+      { name: 'Released', value: data.releasedAt, inline: true },
+      {
+        name: 'How to check',
+        value:
+          'Open the RaceRoom Tracker settings in SimHub. The installed version is shown next to the title.',
+        inline: false,
+      },
+    ],
+    footer: { text: 'RaceRoom · RaceRoom Tracker' },
+    timestamp: new Date().toISOString(),
+  };
+}
+
 function modeLabel(gameMode: string): string {
   const normalized = gameMode.trim().toLowerCase();
   if (normalized === 'multiplayerranked') return 'Ranked multiplayer';
@@ -55,6 +82,29 @@ function modeLabel(gameMode: string): string {
 function raceDistance(sessionLaps: number): string {
   if (!Number.isFinite(sessionLaps) || sessionLaps <= 0) return 'Time-based race';
   return `${Math.trunc(sessionLaps)} ${Math.trunc(sessionLaps) === 1 ? 'lap' : 'laps'}`;
+}
+
+/**
+ * A finish status is only worth a detail when it says something the position
+ * does not: a normal finish or an unclassified legacy value is omitted.
+ */
+function meaningfulStatus(status: string | null | undefined): string | null {
+  const trimmed = status?.trim();
+  if (!trimmed) return null;
+  if (/^(finished|unknown)\b/i.test(trimmed)) return null;
+  return trimmed;
+}
+
+function formatIncidents(
+  points: number | null | undefined,
+  max: number | null | undefined,
+): string | null {
+  if (points == null || !Number.isFinite(points) || points < 0) return null;
+  const count = Math.trunc(points);
+  if (max != null && Number.isFinite(max) && max >= 0) {
+    return `incidents ${count}/${Math.trunc(max)}`;
+  }
+  return `incidents ${count}`;
 }
 
 /**
@@ -79,10 +129,8 @@ export function buildRaceEmbed(data: RaceEmbedData): DiscordEmbed {
       participant.startPosition && participant.startPosition > 0
         ? `start P${participant.startPosition}`
         : null;
-    const status =
-      participant.finishStatus && participant.finishStatus !== 'Finished'
-        ? participant.finishStatus
-        : null;
+    const status = meaningfulStatus(participant.finishStatus);
+    const incidents = formatIncidents(participant.incidentPoints, participant.maxIncidentPoints);
     const best =
       participant.bestLapMs && participant.bestLapMs > 0
         ? `best ${formatLapTime(participant.bestLapMs)}`
@@ -92,7 +140,9 @@ export function buildRaceEmbed(data: RaceEmbedData): DiscordEmbed {
         ? `total ${formatDuration(participant.totalTimeMs)}`
         : null;
 
-    const details = [status, start, best, total].filter((value): value is string => Boolean(value));
+    const details = [status, incidents, start, best, total].filter(
+      (value): value is string => Boolean(value),
+    );
     lines.push(`**${place}** ${participant.name}${details.length ? ` — ${details.join(' · ')}` : ''}`);
   }
 

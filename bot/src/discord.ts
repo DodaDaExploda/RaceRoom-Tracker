@@ -8,6 +8,7 @@ import {
   getTrackedAnnouncement,
   insertAnnouncementPost,
   listAnnouncementChannels,
+  listGuilds,
   listRaceChannels,
   listRaceParticipants,
   listRacePosts,
@@ -17,8 +18,14 @@ import {
 } from './db';
 import type { RaceParticipantRow, RaceRow } from './db';
 import { requireEnvValue } from './env';
-import { buildPbEmbed, buildRaceEmbed } from './embed';
-import type { Env, GuildSettings, PbEmbedData, RaceEmbedData } from './types';
+import { buildPbEmbed, buildPluginReleaseEmbed, buildRaceEmbed } from './embed';
+import type {
+  Env,
+  GuildSettings,
+  PbEmbedData,
+  PluginReleaseNotes,
+  RaceEmbedData,
+} from './types';
 
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const MAX_RETRY_DELAY_MS = 5_000;
@@ -60,6 +67,53 @@ export async function postPbEmbed(env: Env, data: PbEmbedData): Promise<void> {
   } catch (error) {
     console.error('Failed to announce PB', error);
   }
+}
+
+export interface PluginReleasePostResult {
+  /** Messages posted successfully across all servers. */
+  posted: number;
+  /** Servers with no announcement or race channel configured. */
+  skippedGuilds: number;
+}
+
+/**
+ * Announce a new plugin version to every known server. Uses the announcement
+ * channels, falling back to race channels when none are configured. Never
+ * throws; the caller decides whether the release can be marked as announced.
+ */
+export async function announcePluginRelease(
+  env: Env,
+  release: PluginReleaseNotes,
+): Promise<PluginReleasePostResult> {
+  const guilds = await listGuilds(env.DB);
+  const body = JSON.stringify({ embeds: [buildPluginReleaseEmbed(release)] });
+  let posted = 0;
+  let skippedGuilds = 0;
+
+  for (const guildId of guilds) {
+    try {
+      const announcementChannels = await listAnnouncementChannels(env.DB, guildId);
+      const channels =
+        announcementChannels.length > 0
+          ? announcementChannels
+          : await listRaceChannels(env.DB, guildId);
+
+      if (channels.length === 0) {
+        skippedGuilds++;
+        continue;
+      }
+
+      for (const channelId of channels) {
+        const path = `/channels/${encodeURIComponent(channelId)}/messages`;
+        const result = await sendDiscordMessage(env, path, 'POST', body);
+        if (result.ok) posted++;
+      }
+    } catch (error) {
+      console.error(`Failed to announce plugin release in guild ${guildId}`, error);
+    }
+  }
+
+  return { posted, skippedGuilds };
 }
 
 async function announceInChannel(
@@ -253,6 +307,8 @@ function toRaceEmbedData(race: RaceRow, rows: RaceParticipantRow[]): RaceEmbedDa
     finishStatus: firstReadable(row.finish_status, 'Unknown'),
     bestLapMs: row.best_lap_ms,
     totalTimeMs: row.total_time_ms,
+    incidentPoints: row.incident_points,
+    maxIncidentPoints: row.max_incident_points,
   }));
 
   return {

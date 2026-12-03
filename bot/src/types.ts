@@ -40,6 +40,10 @@ export interface RaceDriverPayload {
   completedLaps: number;
   bestLapMs: number | null;
   totalTimeMs: number | null;
+  /** RaceRoom incident points for the uploading driver; null when unavailable. */
+  incidentPoints?: number | null;
+  /** Server incident limit; null when the server reports none. */
+  maxIncidentPoints?: number | null;
 }
 
 /**
@@ -68,6 +72,16 @@ export interface RaceEmbedParticipant {
   finishStatus: string;
   bestLapMs: number | null;
   totalTimeMs: number | null;
+  incidentPoints?: number | null;
+  maxIncidentPoints?: number | null;
+}
+
+/** One plugin version published to members. */
+export interface PluginReleaseNotes {
+  version: string;
+  releasedAt: string;
+  summary: string;
+  changes: string[];
 }
 
 /** All values needed to build a consolidated race embed. */

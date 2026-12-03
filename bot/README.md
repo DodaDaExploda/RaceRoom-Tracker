@@ -79,6 +79,15 @@ Databases upgraded to race-result support need the race migration once. Apply it
 npm run db:migrate:races:remote
 ```
 
+Databases upgraded to incident points and release announcements need these migrations once. Apply them before deploying the Worker that reads the new columns and table:
+
+```powershell
+npm run db:migrate:incidents:remote
+npm run db:migrate:releases:remote
+```
+
+The remote migration commands use `wrangler.local.toml`, so the real database ID in that file is the one that gets updated.
+
 After enabling leaderboard-only uploads, back up D1 and rebuild PBs from allowed laps only:
 
 ```powershell
@@ -103,6 +112,8 @@ npm run dev
 npm run deploy
 ```
 
+`npm run deploy` uses the untracked `wrangler.local.toml` and, after a successful deploy, calls the new Worker to announce the plugin release bundled in `release-notes.json`. The announcement is posted once per version to the configured announcement channels, falling back to race channels. It reads `DISCORD_BOT_TOKEN` from the environment or `.dev.vars`; without a token the deploy still succeeds and the announcement is skipped. Bump `release-notes.json` and the plugin's `AssemblyInfo.cs` together, and publish the matching plugin build before deploying.
+
 Point the Discord application's **Interactions Endpoint URL** at:
 
 ```text
@@ -115,6 +126,8 @@ Useful endpoints:
 - `POST /interactions` → signed Discord interactions
 - `POST /api/laps` → plugin lap uploads with `Authorization: Bearer <one-time-token>`
 - `POST /api/races` → plugin race-result uploads with the same bearer token
+- `POST /admin/races/rerender` → rebuild stored race messages; requires the Discord bot token
+- `POST /admin/plugin-release` → announce the bundled plugin release once; requires the Discord bot token
 
 ## Plugin flow
 
@@ -123,7 +136,7 @@ Useful endpoints:
 3. The Worker hashes the token with SHA-256, looks up the active user, deduplicates by `lapId`, updates the personal best if the lap is faster, and posts or edits an embed in every channel configured with `/channels add`.
 4. When the same member finishes a community or ranked Race session, the plugin sends that member's own result to `POST /api/races`.
 5. Race uploads are matched by game mode, track/layout, lap count, and a start time within ten minutes. The first upload creates the race post; later uploads upsert that member's result and edit the same message.
-6. Race embeds show start position, finish position, best race lap, and total race time when every lap was observed. Admins can send races to separate channels with `/racechannels add`; otherwise the announcement channels are used.
+6. Race embeds show start position, finish position, the member's incident points and the server limit, best race lap, and total race time when every lap was observed. DQ/DNF/DNQ/DNS statuses are shown; a normal finish is implied by the position. Admins can send races to separate channels with `/racechannels add`; otherwise the announcement channels are used.
 7. Admins control PB message editing with `/settings edit` and `/settings window`.
 8. `/pb`, `/leaderboard`, and `/mylaps` accept names or partial names with autocomplete; `/classes` lists known car classes. Class filtering uses each driver's best lap across cars in that class.
 9. `/disconnect` revokes the token but keeps history. `/forgetme` deletes the link and all stored laps, PBs, race results, consent records, and announcement tracking for that user, and re-renders or removes affected race posts.

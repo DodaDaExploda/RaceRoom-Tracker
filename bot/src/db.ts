@@ -99,6 +99,8 @@ export interface RaceParticipantRow {
   completed_laps: number;
   best_lap_ms: number | null;
   total_time_ms: number | null;
+  incident_points: number | null;
+  max_incident_points: number | null;
   uploaded_at: string;
 }
 
@@ -799,8 +801,9 @@ export async function upsertRaceParticipant(
         `INSERT INTO race_participants (
            race_id, guild_id, discord_user_id, race_room_user_id, player_name,
            car_number, car_id, car_class_id, start_position, finish_position,
-           finish_status, completed_laps, best_lap_ms, total_time_ms, uploaded_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           finish_status, completed_laps, best_lap_ms, total_time_ms,
+           incident_points, max_incident_points, uploaded_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(race_id, discord_user_id) DO UPDATE SET
            race_room_user_id = excluded.race_room_user_id,
            player_name = excluded.player_name,
@@ -813,6 +816,8 @@ export async function upsertRaceParticipant(
            completed_laps = excluded.completed_laps,
            best_lap_ms = COALESCE(excluded.best_lap_ms, race_participants.best_lap_ms),
            total_time_ms = COALESCE(excluded.total_time_ms, race_participants.total_time_ms),
+           incident_points = COALESCE(excluded.incident_points, race_participants.incident_points),
+           max_incident_points = COALESCE(excluded.max_incident_points, race_participants.max_incident_points),
            uploaded_at = excluded.uploaded_at`,
       )
       .bind(
@@ -830,6 +835,8 @@ export async function upsertRaceParticipant(
         driver.completedLaps,
         driver.bestLapMs,
         driver.totalTimeMs,
+        driver.incidentPoints ?? null,
+        driver.maxIncidentPoints ?? null,
         now,
       ),
   );
@@ -1120,5 +1127,37 @@ export async function listCarClasses(db: D1Database): Promise<CarClassRow[]> {
          )
          ORDER BY name, class_id`,
       ),
+  );
+}
+
+export async function listGuilds(db: D1Database): Promise<string[]> {
+  const rows = await all<{ guild_id: string }>(
+    db.prepare('SELECT guild_id FROM guilds ORDER BY created_at ASC'),
+  );
+  return rows.map((row) => row.guild_id);
+}
+
+export async function hasAnnouncedPluginRelease(
+  db: D1Database,
+  version: string,
+): Promise<boolean> {
+  const row = await first<{ version: string }>(
+    db.prepare('SELECT version FROM plugin_releases WHERE version = ?').bind(version),
+  );
+  return row !== null;
+}
+
+export async function markPluginReleaseAnnounced(
+  db: D1Database,
+  version: string,
+  announcedAt: string,
+): Promise<void> {
+  await run(
+    db
+      .prepare(
+        `INSERT INTO plugin_releases (version, announced_at) VALUES (?, ?)
+         ON CONFLICT(version) DO NOTHING`,
+      )
+      .bind(version, announcedAt),
   );
 }

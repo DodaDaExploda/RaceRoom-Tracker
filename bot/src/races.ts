@@ -55,6 +55,14 @@ function isRaceTime(value: unknown): value is number | null | undefined {
   );
 }
 
+function isIncidentCount(value: unknown): value is number | null | undefined {
+  return (
+    value === null ||
+    value === undefined ||
+    (isInteger(value) && value >= 0 && value <= 1_000)
+  );
+}
+
 /**
  * Validate one plugin race-result upload. Only RaceRoom community and ranked
  * multiplayer races are accepted; leaderboard and offline modes are rejected.
@@ -106,7 +114,9 @@ export function isValidRacePayload(value: unknown): value is RacePayload {
     typeof driver.finishStatus !== 'string' ||
     !isNonNegativeInteger(driver.completedLaps) ||
     !isLapTime(driver.bestLapMs) ||
-    !isRaceTime(driver.totalTimeMs)
+    !isRaceTime(driver.totalTimeMs) ||
+    !isIncidentCount(driver.incidentPoints) ||
+    !isIncidentCount(driver.maxIncidentPoints)
   ) {
     return false;
   }

@@ -1,3 +1,4 @@
+import { handlePluginRelease, handleRerenderRaces } from './admin';
 import { isDiscordPublicKey } from './auth';
 import { jsonResponse } from './http';
 import { handleInteraction } from './interactions';
@@ -26,6 +27,14 @@ const worker: ExportedHandler<Env> = {
 
     if (request.method === 'POST' && url.pathname === '/api/races') {
       return handleRaceIngestion(request, env, ctx);
+    }
+
+    if (request.method === 'POST' && url.pathname === '/admin/races/rerender') {
+      return handleRerenderRaces(request, env);
+    }
+
+    if (request.method === 'POST' && url.pathname === '/admin/plugin-release') {
+      return handlePluginRelease(request, env);
     }
 
     if (request.method === 'POST' && url.pathname === '/interactions') {

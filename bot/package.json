@@ -9,11 +9,13 @@
     "test": "node ./node_modules/vitest/vitest.mjs run",
     "db:create": "node ./node_modules/wrangler/bin/wrangler.js d1 create simhub-laptimer-bot-db",
     "db:init:local": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --local --file=schema.sql",
-    "db:init:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --remote --file=schema.sql",
-    "db:migrate:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --remote --file=migrations/001_existing_db.sql",
-    "db:migrate:names:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --remote --file=migrations/002_names_and_classes.sql",
-    "db:migrate:races:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --remote --file=migrations/003_races.sql",
-    "db:rebuild-pbs:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --remote --file=migrations/rebuild_pbs.sql",
+    "db:init:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=schema.sql",
+    "db:migrate:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/001_existing_db.sql",
+    "db:migrate:names:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/002_names_and_classes.sql",
+    "db:migrate:races:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/003_races.sql",
+    "db:migrate:incidents:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/004_incident_points.sql",
+    "db:migrate:releases:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/005_plugin_releases.sql",
+    "db:rebuild-pbs:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/rebuild_pbs.sql",
     "register:commands": "node ./node_modules/typescript/bin/tsc -p tsconfig.scripts.json && node .build/scripts/register-commands.js"
   },
   "devDependencies": {

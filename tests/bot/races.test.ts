@@ -26,6 +26,8 @@ const validPayload: RacePayload = {
     completedLaps: 8,
     bestLapMs: 91_234,
     totalTimeMs: 741_234,
+    incidentPoints: 3,
+    maxIncidentPoints: 10,
   },
 };
 
@@ -80,6 +82,14 @@ describe('isValidRacePayload', () => {
       label: 'finish status is not text',
       payload: { ...validPayload, driver: { ...validPayload.driver, finishStatus: 2 } },
     },
+    {
+      label: 'negative incident points',
+      payload: { ...validPayload, driver: { ...validPayload.driver, incidentPoints: -1 } },
+    },
+    {
+      label: 'fractional incident limit',
+      payload: { ...validPayload, driver: { ...validPayload.driver, maxIncidentPoints: 10.5 } },
+    },
     { label: 'null value', payload: null },
     { label: 'array value', payload: [] },
   ])('rejects $label', ({ payload }) => {
@@ -104,6 +114,8 @@ const embedData: RaceEmbedData = {
       finishStatus: 'Finished',
       bestLapMs: 92_000,
       totalTimeMs: 3_930_123,
+      incidentPoints: 2,
+      maxIncidentPoints: 10,
     },
     {
       name: 'First Driver',
@@ -112,6 +124,8 @@ const embedData: RaceEmbedData = {
       finishStatus: 'Finished',
       bestLapMs: 91_234,
       totalTimeMs: null,
+      incidentPoints: 0,
+      maxIncidentPoints: null,
     },
     {
       name: 'DNF Driver',
@@ -120,6 +134,8 @@ const embedData: RaceEmbedData = {
       finishStatus: 'DNF',
       bestLapMs: null,
       totalTimeMs: null,
+      incidentPoints: 8,
+      maxIncidentPoints: 10,
     },
   ],
 };
@@ -133,12 +149,16 @@ describe('buildRaceEmbed', () => {
     const lines = (embed.description ?? '').split('\n');
     expect(lines[0]).toContain('**P1** Second Driver');
     expect(lines[0]).toContain('start P2');
+    expect(lines[0]).toContain('incidents 2/10');
     expect(lines[0]).toContain('total 1:05:30.123');
     expect(lines[1]).toContain('**P2** First Driver');
+    expect(lines[1]).toContain('incidents 0');
+    expect(lines[1]).not.toContain('incidents 0/');
     expect(lines[1]).toContain('best 1:31.234');
     expect(lines[1]).not.toContain('total');
     expect(lines[2]).toContain('**—** DNF Driver');
     expect(lines[2]).toContain('DNF');
+    expect(lines[2]).toContain('incidents 8/10');
 
     expect(embed.fields?.map((field) => field.name)).toEqual([
       'Session',
@@ -154,6 +174,30 @@ describe('buildRaceEmbed', () => {
   it('describes time-based races without inventing a lap count', () => {
     const embed = buildRaceEmbed({ ...embedData, sessionLaps: 0 });
     expect(embed.fields?.[0]?.value).toContain('Time-based race');
+  });
+
+  it('hides finished, unknown, and unavailable incident values', () => {
+    const embed = buildRaceEmbed({
+      ...embedData,
+      participants: [
+        {
+          name: 'Unclassified Driver',
+          startPosition: 3,
+          finishPosition: 5,
+          finishStatus: 'Unknown',
+          bestLapMs: 95_000,
+          totalTimeMs: null,
+          incidentPoints: null,
+          maxIncidentPoints: 10,
+        },
+      ],
+    });
+    const line = (embed.description ?? '').split('\n')[0] ?? '';
+    expect(line).toContain('Unclassified Driver');
+    expect(line).toContain('start P3');
+    expect(line).toContain('best 1:35.000');
+    expect(line).not.toContain('Unknown');
+    expect(line).not.toContain('incidents');
   });
 
   it('keeps internal IDs out of the embed', () => {

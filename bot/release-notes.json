@@ -1,0 +1,12 @@
+{
+  "version": "1.1.2",
+  "releasedAt": "2026-12-03",
+  "summary": "Race reports now show the correct finish status, your incident points, and the final grid slot. The plugin settings also display the installed version.",
+  "changes": [
+    "Fixed finish status: finished races no longer show Unknown or DNS, and disqualifications show DQ.",
+    "Race results now include your RaceRoom incident points and the server limit.",
+    "Start position now uses the final grid slot after the pre-race field shuffle.",
+    "DQ and DNF results wait for the final classification position instead of the first reported one.",
+    "The RaceRoom Tracker settings now show the installed plugin version."
+  ]
+}

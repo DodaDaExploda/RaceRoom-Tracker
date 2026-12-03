@@ -147,6 +147,8 @@ CREATE TABLE IF NOT EXISTS race_participants (
   completed_laps INTEGER NOT NULL DEFAULT 0,
   best_lap_ms INTEGER,
   total_time_ms INTEGER,
+  incident_points INTEGER,
+  max_incident_points INTEGER,
   uploaded_at TEXT NOT NULL,
   UNIQUE (race_id, discord_user_id)
 );
@@ -159,6 +161,12 @@ CREATE TABLE IF NOT EXISTS race_posts (
   message_id TEXT NOT NULL,
   updated_at TEXT,
   PRIMARY KEY (race_id, channel_id)
+);
+
+-- Plugin versions already announced to members; one row per released version.
+CREATE TABLE IF NOT EXISTS plugin_releases (
+  version TEXT PRIMARY KEY,
+  announced_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
 CREATE TABLE IF NOT EXISTS consent_events (
