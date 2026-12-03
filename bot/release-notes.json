@@ -1,6 +1,7 @@
 {
   "version": "1.1.2",
   "releasedAt": "2026-12-03",
+  "url": "https://github.com/DodaDaExploda/RaceRoom-Tracker/releases/tag/v1.1.2",
   "summary": "Race reports now show the correct finish status, your incident points, the final grid slot, and each driver's car. The plugin settings also display the installed version.",
   "changes": [
     "Fixed finish status: finished races no longer show Unknown or DNS, and disqualifications show DQ.",
