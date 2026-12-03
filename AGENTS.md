@@ -125,9 +125,13 @@ the resulting executable. Run the bot checks after every bot change.
 
 - Stable: plugin v1.1.2 released; PB tracking and race reporting are working;
   release-channel routing exists.
-- In progress on working tree: manual at-will `/post-release` flow and aligned
-  `/admin/plugin-release` behavior; docs/AGENTS reconciled. Verify with bot
-  checks, register commands, commit, and deploy before considering complete.
+- Stable: manual at-will plugin release announcements. `/post-release`
+  (Manage Guild) and bot-token-protected `POST /admin/plugin-release` both
+  post/re-post the bundled `bot/release-notes.json` version; deploy does not
+  auto-announce. Code/docs/tests are committed and deployed. Run
+  `npm run register:commands` with `DISCORD_BOT_TOKEN` and
+  `DISCORD_APPLICATION_ID` set if `/post-release` is not yet registered in
+  Discord.
 - Pending: race-split isolation variant B. Capture the field fingerprint at
   green and at finish, store both, and match when either side agrees. Requires
   a plugin release, a nullable `start_field_fingerprint` column migration, bot
