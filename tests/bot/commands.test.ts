@@ -10,6 +10,7 @@ describe('slash command definitions', () => {
       'forgetme',
       'channels',
       'racechannels',
+      'releasechannels',
       'settings',
       'pb',
       'leaderboard',
@@ -31,6 +32,19 @@ describe('slash command definitions', () => {
     expect(racechannels?.default_member_permissions).toBe('32');
     expect(racechannels?.options?.map((option) => option.name)).toEqual(['add', 'remove', 'list']);
     expect(racechannels?.options?.[0]?.options?.[0]?.type).toBe(
+      ApplicationCommandOptionType.Channel,
+    );
+  });
+
+  it('uses admin-only release channel subcommands', () => {
+    const releasechannels = commands.find((command) => command.name === 'releasechannels');
+    expect(releasechannels?.default_member_permissions).toBe('32');
+    expect(releasechannels?.options?.map((option) => option.name)).toEqual([
+      'add',
+      'remove',
+      'list',
+    ]);
+    expect(releasechannels?.options?.[0]?.options?.[0]?.type).toBe(
       ApplicationCommandOptionType.Channel,
     );
   });

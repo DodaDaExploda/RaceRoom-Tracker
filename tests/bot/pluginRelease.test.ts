@@ -85,6 +85,9 @@ class FakeStatement {
     if (this.sql.includes('FROM race_channels')) {
       return this.db.races.filter((row) => row.guild_id === first);
     }
+    if (this.sql.includes('FROM release_channels')) {
+      return this.db.releaseChannels.filter((row) => row.guild_id === first);
+    }
     if (this.sql.includes('FROM plugin_releases')) {
       return this.db.releases.has(String(first)) ? [{ version: first }] : [];
     }
@@ -96,6 +99,7 @@ class FakeDb {
   readonly guilds: Row[] = [{ guild_id: 'guild-1' }];
   readonly announcements: Row[] = [{ guild_id: 'guild-1', channel_id: 'channel-1' }];
   readonly races: Row[] = [];
+  readonly releaseChannels: Row[] = [];
   readonly releases = new Set<string>();
 
   prepare(sql: string): FakeStatement {
@@ -215,6 +219,41 @@ describe('handlePluginRelease', () => {
 
     expect(body.posted).toBe(0);
     expect(body.skipped).toBe(true);
+    expect(db.releases.has(PLUGIN_RELEASE.version)).toBe(false);
+  });
+
+  it('uses a dedicated plugin update channel when configured', async () => {
+    const db = new FakeDb();
+    db.releaseChannels.push({ guild_id: 'guild-1', channel_id: 'release-1' });
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (input: unknown) => {
+      calls.push(String(input));
+      return fakeResponse(200, '{"id":"msg-1"}');
+    });
+
+    const response = await handlePluginRelease(makeRequest('token'), makeEnv(db));
+    const body = (await response.json()) as { posted: number; skipped: boolean };
+
+    expect(body.posted).toBe(1);
+    expect(body.skipped).toBe(false);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('/channels/release-1/messages');
+    expect(calls[0]).not.toContain('/channels/channel-1/');
+  });
+
+  it('does not fall back to race channels', async () => {
+    const db = new FakeDb();
+    db.announcements.length = 0;
+    db.races.push({ guild_id: 'guild-1', channel_id: 'race-1' });
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await handlePluginRelease(makeRequest('token'), makeEnv(db));
+    const body = (await response.json()) as { posted: number; skipped: boolean };
+
+    expect(body.posted).toBe(0);
+    expect(body.skipped).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(db.releases.has(PLUGIN_RELEASE.version)).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { generateLinkToken, isDiscordPublicKey, sha256Hex, verifyDiscordSignatur
 import {
   addAnnouncementChannel,
   addRaceChannel,
+  addReleaseChannel,
   deleteUserData,
   findUserByDiscord,
   getGuildSettings,
@@ -15,9 +16,11 @@ import {
   listCarClasses,
   listRaceChannels,
   listRaceIdsForUser,
+  listReleaseChannels,
   listTracks,
   removeAnnouncementChannel,
   removeRaceChannel,
+  removeReleaseChannel,
   revokeUser,
   setEditEnabled,
   setEditWindow,
@@ -463,6 +466,8 @@ async function dispatchCommand(
       return handleChannels(interaction, env);
     case 'racechannels':
       return handleRaceChannels(interaction, env);
+    case 'releasechannels':
+      return handleReleaseChannels(interaction, env);
     case 'settings':
       return handleSettings(interaction, env);
     case 'pb':
@@ -662,6 +667,57 @@ async function handleRaceChannels(interaction: Interaction, env: Env): Promise<R
 
   await removeRaceChannel(env.DB, guildId, channelId);
   return interactionMessage(`Removed <#${channelId}> from race result channels.`);
+}
+
+async function handleReleaseChannels(interaction: Interaction, env: Env): Promise<Response> {
+  const guildId = requireGuild(interaction);
+  if (!guildId) return interactionMessage('Use this command inside a server.', true);
+
+  const subcommand = interaction.data?.options?.[0];
+  const action = subcommand?.name ?? 'list';
+
+  if (action === 'list') {
+    const releaseChannels = await listReleaseChannels(env.DB, guildId);
+    const announcementChannels = await listAnnouncementChannels(env.DB, guildId);
+    const releaseLines =
+      releaseChannels.length > 0
+        ? releaseChannels.map((id) => `<#${id}>`).join('\n')
+        : 'none configured';
+
+    return interactionMessage(
+      [
+        `Plugin update channels:\n${releaseLines}`,
+        '',
+        releaseChannels.length === 0
+          ? `Plugin updates currently fall back to the announcement channels:\n${
+              announcementChannels.length > 0
+                ? announcementChannels.map((id) => `<#${id}>`).join('\n')
+                : 'none configured'
+            }`
+          : 'PB announcements still use `/channels`; race results use `/racechannels`.',
+      ].join('\n'),
+    );
+  }
+
+  if (action !== 'add' && action !== 'remove') {
+    return interactionMessage('Unknown releasechannels subcommand.', true);
+  }
+  if (!hasManageGuild(interaction)) return adminDenied();
+
+  const rawChannel = stringOption(subcommand?.options, 'channel');
+  const channelId = rawChannel ? normalizeChannelId(rawChannel) : null;
+  if (!channelId) return interactionMessage('Please provide a valid channel.', true);
+
+  await upsertGuild(env.DB, guildId);
+  if (action === 'add') {
+    await addReleaseChannel(env.DB, guildId, channelId);
+    return interactionMessage(
+      `Added <#${channelId}> as a plugin update channel. PB and race channels are unchanged.`,
+    );
+  }
+
+  await removeReleaseChannel(env.DB, guildId, channelId);
+  return interactionMessage(`Removed <#${channelId}> from plugin update channels.`);
 }
 
 async function handleSettings(interaction: Interaction, env: Env): Promise<Response> {

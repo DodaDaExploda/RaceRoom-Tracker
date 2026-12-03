@@ -160,6 +160,45 @@ export const commands: CommandDefinition[] = [
     ],
   },
   {
+    name: 'releasechannels',
+    description: 'Manage channels where plugin update announcements are posted (defaults to announcement channels)',
+    default_member_permissions: '32',
+    dm_permission: false,
+    options: [
+      {
+        name: 'add',
+        description: 'Add a plugin update channel',
+        type: ApplicationCommandOptionType.Subcommand,
+        options: [
+          {
+            name: 'channel',
+            description: 'Channel to post plugin update announcements in',
+            type: ApplicationCommandOptionType.Channel,
+            required: true,
+          },
+        ],
+      },
+      {
+        name: 'remove',
+        description: 'Remove a plugin update channel',
+        type: ApplicationCommandOptionType.Subcommand,
+        options: [
+          {
+            name: 'channel',
+            description: 'Channel to stop posting plugin update announcements in',
+            type: ApplicationCommandOptionType.Channel,
+            required: true,
+          },
+        ],
+      },
+      {
+        name: 'list',
+        description: 'List plugin update channels and the announcement fallback',
+        type: ApplicationCommandOptionType.Subcommand,
+      },
+    ],
+  },
+  {
     name: 'settings',
     description: 'Configure how PB announcements are edited',
     default_member_permissions: '32',

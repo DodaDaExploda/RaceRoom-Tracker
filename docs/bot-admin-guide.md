@@ -12,7 +12,7 @@ The bot is a free Cloudflare Worker using D1. It does not need a VM or an always
 4. Invite the bot to your server with the generated URL.
 5. Copy the application ID and public key.
 
-Admins who run `/channels`, `/racechannels`, or `/settings` need Discord's **Manage Server** permission.
+Admins who run `/channels`, `/racechannels`, `/releasechannels`, or `/settings` need Discord's **Manage Server** permission.
 
 ## 2. Cloudflare setup
 
@@ -67,6 +67,7 @@ Databases upgraded to incident points and release announcements need these migra
 ```powershell
 npm run db:migrate:incidents:remote
 npm run db:migrate:releases:remote
+npm run db:migrate:release-channels:remote
 ```
 
 The remote migration commands use `wrangler.local.toml`, so the real database ID in that file is the one that gets updated.
@@ -95,7 +96,7 @@ npm run deploy
 
 You will get a URL like `https://simhub-laptimer-bot.<account>.workers.dev`.
 
-After a successful deploy, `npm run deploy` asks the Worker to announce the plugin release described in `bot/release-notes.json`. The announcement is posted once per version to the configured announcement channels, falling back to the race channels when a server has none. It uses `DISCORD_BOT_TOKEN` from the environment or from `bot/.dev.vars`; if neither is available, the deploy still succeeds and the announcement is skipped. Bump `release-notes.json` and the plugin's `AssemblyInfo.cs` together, and publish the matching plugin build before deploying.
+After a successful deploy, `npm run deploy` asks the Worker to announce the plugin release described in `bot/release-notes.json`. The announcement is posted once per version to the configured plugin update channels, falling back to the announcement channels when a server has none. It uses `DISCORD_BOT_TOKEN` from the environment or from `bot/.dev.vars`; if neither is available, the deploy still succeeds and the announcement is skipped. Bump `release-notes.json` and the plugin's `AssemblyInfo.cs` together, and publish the matching plugin build before deploying.
 
 ## 3. Configure Discord interactions
 
@@ -147,6 +148,16 @@ Race results go to the announcement channels by default. Use `/racechannels add 
 | `/racechannels add <#channel>` | Add a race result channel (admin only) |
 | `/racechannels remove <#channel>` | Remove a race result channel (admin only) |
 | `/racechannels list` | Show race channels and the announcement fallback |
+
+## 6. Plugin update channels
+
+Plugin update announcements go to the announcement channels by default. Use `/releasechannels add #channel` to send them somewhere else; when at least one plugin update channel is configured, updates no longer use the announcement channels. PB and race channels are unchanged.
+
+| Command | Purpose |
+| --- | --- |
+| `/releasechannels add <#channel>` | Add a plugin update channel (admin only) |
+| `/releasechannels remove <#channel>` | Remove a plugin update channel (admin only) |
+| `/releasechannels list` | Show plugin update channels and the announcement fallback |
 
 Each connected member's plugin uploads only its own result. The bot correlates uploads by game mode, track/layout, lap count, and race start time (within ten minutes), then edits one message per channel as more results arrive. Only RaceRoom community (`GameMode=5`) and ranked (`GameMode=6`) Race sessions are accepted. Race embeds show start position, finish position, the member's incident points and the server limit, best race lap, and total race time only when every lap was observed. Finish status is shown for DQ, DNF, DNQ, and DNS; a normal finish and an unknown legacy value are omitted.
 

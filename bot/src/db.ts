@@ -327,6 +327,37 @@ export async function removeRaceChannel(
   );
 }
 
+export async function listReleaseChannels(db: D1Database, guildId: string): Promise<string[]> {
+  const rows = await all<{ channel_id: string }>(
+    db.prepare('SELECT channel_id FROM release_channels WHERE guild_id = ?').bind(guildId),
+  );
+  return rows.map((row) => row.channel_id).filter((id): id is string => typeof id === 'string');
+}
+
+export async function addReleaseChannel(
+  db: D1Database,
+  guildId: string,
+  channelId: string,
+): Promise<void> {
+  await run(
+    db
+      .prepare('INSERT OR IGNORE INTO release_channels (guild_id, channel_id) VALUES (?, ?)')
+      .bind(guildId, channelId),
+  );
+}
+
+export async function removeReleaseChannel(
+  db: D1Database,
+  guildId: string,
+  channelId: string,
+): Promise<void> {
+  await run(
+    db
+      .prepare('DELETE FROM release_channels WHERE guild_id = ? AND channel_id = ?')
+      .bind(guildId, channelId),
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Guild announcement settings
 // ---------------------------------------------------------------------------

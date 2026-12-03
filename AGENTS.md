@@ -69,7 +69,9 @@ tasks. In this repository:
 - Incident points are stored only for the local car; RaceRoom does not expose
   rival incident counts.
 - Plugin release notes live in `bot/release-notes.json`. `npm run deploy`
-  announces the bundled version once after a successful deploy.
+  announces the bundled version once after a successful deploy. Announcements
+  use `/releasechannels` when configured, otherwise the PB announcement
+  channels; they never use the race channels.
 
 ## Current snapshot (update or remove when stale)
 

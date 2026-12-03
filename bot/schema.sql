@@ -15,6 +15,12 @@ CREATE TABLE IF NOT EXISTS race_channels (
   PRIMARY KEY (guild_id, channel_id)
 );
 
+CREATE TABLE IF NOT EXISTS release_channels (
+  guild_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  PRIMARY KEY (guild_id, channel_id)
+);
+
 CREATE TABLE IF NOT EXISTS guild_settings (
   guild_id TEXT PRIMARY KEY,
   edit_enabled INTEGER NOT NULL DEFAULT 1,

@@ -12,6 +12,7 @@ import {
   listRaceChannels,
   listRaceParticipants,
   listRacePosts,
+  listReleaseChannels,
   touchTrackedAnnouncement,
   upsertRacePost,
   upsertTrackedAnnouncement,
@@ -72,14 +73,15 @@ export async function postPbEmbed(env: Env, data: PbEmbedData): Promise<void> {
 export interface PluginReleasePostResult {
   /** Messages posted successfully across all servers. */
   posted: number;
-  /** Servers with no announcement or race channel configured. */
+  /** Servers with no release or announcement channel configured. */
   skippedGuilds: number;
 }
 
 /**
- * Announce a new plugin version to every known server. Uses the announcement
- * channels, falling back to race channels when none are configured. Never
- * throws; the caller decides whether the release can be marked as announced.
+ * Announce a new plugin version to every known server. Uses the dedicated
+ * plugin update channels, falling back to the announcement channels when none
+ * are configured. Never throws; the caller decides whether the release can be
+ * marked as announced.
  */
 export async function announcePluginRelease(
   env: Env,
@@ -92,11 +94,11 @@ export async function announcePluginRelease(
 
   for (const guildId of guilds) {
     try {
-      const announcementChannels = await listAnnouncementChannels(env.DB, guildId);
+      const releaseChannels = await listReleaseChannels(env.DB, guildId);
       const channels =
-        announcementChannels.length > 0
-          ? announcementChannels
-          : await listRaceChannels(env.DB, guildId);
+        releaseChannels.length > 0
+          ? releaseChannels
+          : await listAnnouncementChannels(env.DB, guildId);
 
       if (channels.length === 0) {
         skippedGuilds++;
