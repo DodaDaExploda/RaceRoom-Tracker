@@ -3,7 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="12">
-            <TextBlock Text="RaceRoom Tracker" FontSize="16" FontWeight="Bold" Margin="0,0,0,8" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <TextBlock Text="RaceRoom Tracker" FontSize="16" FontWeight="Bold" />
+                <TextBlock x:Name="VersionTextBlock" Margin="8,4,0,0" Foreground="Gray" />
+            </StackPanel>
             <TextBlock Text="Valid laps from RaceRoom leaderboard challenges are posted to {base URL}/api/laps. Your own result from community and ranked races is posted to {base URL}/api/races. Each upload is sent once per linked server. Replay, spectator, paused and other game modes are ignored."
                        TextWrapping="Wrap" Margin="0,0,0,10" />
 

@@ -104,6 +104,13 @@ namespace RaceRoomTracker.Plugin
                 LocalPosition = shared.Position,
                 LocalFinishStatus = shared.FinishStatus,
                 LocalCompletedLaps = shared.CompletedLaps,
+                // -1 = unavailable, 0 = off, 1-5 = red lights, 6 = green.
+                LocalStartLights = shared.StartLights,
+                LocalCarSpeed = shared.CarSpeed,
+                // Root-level RaceRoom fields: -1 = unavailable. Incident points are
+                // only exposed for the local car, never for rivals.
+                LocalIncidentPoints = shared.IncidentPoints,
+                LocalMaxIncidentPoints = shared.MaxIncidentPoints,
                 PreviousLapTimeMs = ToMilliseconds(shared.LapTimePreviousSelf),
                 LocalBestLapMs = ToMilliseconds(shared.LapTimeBestSelf)
             };
@@ -134,7 +141,9 @@ namespace RaceRoomTracker.Plugin
                     Place = raw.Place,
                     FinishStatus = raw.FinishStatus,
                     CompletedLaps = raw.CompletedLaps,
-                    BestLapMs = ToMilliseconds(raw.SectorTimeBestSelf.Sector3)
+                    BestLapMs = ToMilliseconds(raw.SectorTimeBestSelf.Sector3),
+                    // 0 waiting, 1 corridor, 2 green, -1 unavailable.
+                    StartPhase = raw.StartPhase
                 };
 
                 sample.Drivers.Add(driver);

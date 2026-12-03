@@ -16,6 +16,8 @@ namespace RaceRoomTracker.Plugin
         public int completedLaps { get; set; }
         public int? bestLapMs { get; set; }
         public int? totalTimeMs { get; set; }
+        public int? incidentPoints { get; set; }
+        public int? maxIncidentPoints { get; set; }
     }
 
     /// <summary>
@@ -75,6 +77,8 @@ namespace RaceRoomTracker.Plugin
             sb.Append(",\"completedLaps\":").Append(Json.Number(result.completedLaps));
             sb.Append(",\"bestLapMs\":").Append(Json.NumberOrNull(result.bestLapMs));
             sb.Append(",\"totalTimeMs\":").Append(Json.NumberOrNull(result.totalTimeMs));
+            sb.Append(",\"incidentPoints\":").Append(Json.NumberOrNull(result.incidentPoints));
+            sb.Append(",\"maxIncidentPoints\":").Append(Json.NumberOrNull(result.maxIncidentPoints));
 
             sb.Append("}}");
             return sb.ToString();

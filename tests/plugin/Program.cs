@@ -39,6 +39,9 @@ namespace RaceRoomTracker.Plugin.Tests
             TestRaceTrackerOmitsTotalWhenJoinedLate();
             TestRaceTrackerReportsTimeBasedTotal();
             TestRaceTrackerReportsDnf();
+            TestRaceTrackerUsesFinalGridSlot();
+            TestRaceTrackerLocksGridWhenCarMoves();
+            TestRaceTrackerWaitsForDisqualifiedPosition();
             TestRaceTrackerEmitsOnceAtCheckered();
             TestRaceTrackerWaitsForLateFinisher();
             TestRaceTrackerOmitsTotalWhenNeverFinishes();
@@ -172,11 +175,15 @@ namespace RaceRoomTracker.Plugin.Tests
             Check(json.Contains("\"finishPosition\":2"), "race payload has finish position");
             Check(json.Contains("\"finishStatus\":\"Finished\""), "race payload has finish status");
             Check(json.Contains("\"totalTimeMs\":93000"), "race payload has total time");
+            Check(json.Contains("\"incidentPoints\":4"), "race payload has incident points");
+            Check(json.Contains("\"maxIncidentPoints\":10"), "race payload has incident limit");
             Check(json.Contains("\"driver\":{"), "race payload nests the driver result");
 
             var noTotal = MakeRacePayload();
             noTotal.driver.totalTimeMs = null;
+            noTotal.driver.incidentPoints = null;
             Check(noTotal.ToJson().Contains("\"totalTimeMs\":null"), "missing total time is null");
+            Check(noTotal.ToJson().Contains("\"incidentPoints\":null"), "missing incidents are null");
         }
 
         private static void TestRaceTrackerCapturesFullRace()
@@ -184,12 +191,12 @@ namespace RaceRoomTracker.Plugin.Tests
             var tracker = new RaceSessionTracker();
             DateTime now = new DateTime(2026, 11, 30, 18, 0, 0, DateTimeKind.Utc);
 
-            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(5, 0, 4, 1, 0, 30000));
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(5, 0, 4, 0, 0, 30000));
             Check(payload == null, "green flag does not emit");
 
-            ObserveRace(tracker, ref now, RaceSample(5, 1, 3, 1, 30000, 30000));
-            ObserveRace(tracker, ref now, RaceSample(5, 2, 2, 1, 31000, 30000));
-            payload = ObserveRace(tracker, ref now, RaceSample(6, 3, 2, 2, 32000, 30000));
+            ObserveRace(tracker, ref now, RaceSample(5, 1, 3, 0, 30000, 30000));
+            ObserveRace(tracker, ref now, RaceSample(5, 2, 2, 0, 31000, 30000));
+            payload = ObserveRace(tracker, ref now, RaceSample(6, 3, 2, 1, 32000, 30000));
 
             Check(payload != null, "finished race emits once");
             if (payload == null) return;
@@ -199,6 +206,8 @@ namespace RaceRoomTracker.Plugin.Tests
             Check(payload.driver.finishStatus == "Finished", "finish status captured");
             Check(payload.driver.bestLapMs == 30000, "best lap captured");
             Check(payload.driver.totalTimeMs == 93000, "total time is the sum of observed laps");
+            Check(payload.driver.incidentPoints == 4, "local incident points are captured");
+            Check(payload.driver.maxIncidentPoints == 10, "server incident limit is captured");
             Check(payload.sessionLaps == 3, "race distance is included");
             Check(payload.participantCount == 2, "human field size is included");
             Check(payload.fieldFingerprint.Length == 64, "field fingerprint is a sha-256 hex string");
@@ -210,11 +219,11 @@ namespace RaceRoomTracker.Plugin.Tests
             var tracker = new RaceSessionTracker();
             DateTime now = new DateTime(2026, 11, 30, 19, 0, 0, DateTimeKind.Utc);
 
-            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(5, 1, 6, 1, 0, 31000));
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(5, 1, 6, 0, 0, 31000));
             Check(payload == null, "joined mid-race does not emit immediately");
 
-            ObserveRace(tracker, ref now, RaceSample(5, 2, 5, 1, 31000, 31000));
-            payload = ObserveRace(tracker, ref now, RaceSample(6, 3, 5, 2, 32000, 31000));
+            ObserveRace(tracker, ref now, RaceSample(5, 2, 5, 0, 31000, 31000));
+            payload = ObserveRace(tracker, ref now, RaceSample(6, 3, 5, 1, 32000, 31000));
 
             Check(payload != null, "late join still reports the result");
             if (payload == null) return;
@@ -228,14 +237,14 @@ namespace RaceRoomTracker.Plugin.Tests
             var tracker = new RaceSessionTracker();
             DateTime now = new DateTime(2026, 11, 30, 19, 30, 0, DateTimeKind.Utc);
 
-            Check(ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 0, 3, 1, 0, 30000))) == null,
+            Check(ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 0, 3, 0, 0, 30000))) == null,
                 "time-based green does not emit");
 
-            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 1, 2, 1, 30000, 30000)));
-            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 2, 2, 1, 31000, 30000)));
-            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 3, 2, 1, 29000, 29000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 1, 2, 0, 30000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 2, 2, 0, 31000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 3, 2, 0, 29000, 29000)));
             RaceResultPayload payload = ObserveRace(
-                tracker, ref now, TimeBasedSample(RaceSample(6, 3, 2, 2, 29000, 29000)));
+                tracker, ref now, TimeBasedSample(RaceSample(6, 3, 2, 1, 29000, 29000)));
 
             Check(payload != null, "time-based finish emits");
             if (payload == null) return;
@@ -254,15 +263,110 @@ namespace RaceRoomTracker.Plugin.Tests
             var tracker = new RaceSessionTracker();
             DateTime now = new DateTime(2026, 11, 30, 20, 0, 0, DateTimeKind.Utc);
 
-            ObserveRace(tracker, ref now, RaceSample(5, 0, 4, 1, 0, 0));
-            ObserveRace(tracker, ref now, RaceSample(5, 1, 8, 1, 0, 0));
-            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(5, 1, 9, 3, 0, 0));
+            ObserveRace(tracker, ref now, RaceSample(5, 0, 4, 0, 0, 0));
+            ObserveRace(tracker, ref now, RaceSample(5, 1, 8, 0, 0, 0));
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(5, 1, 9, 2, 0, 0));
 
-            Check(payload != null, "DNF emits without waiting for checkered");
+            Check(payload == null, "DNF waits for the final classification");
+            ObserveRace(tracker, ref now, RaceSample(6, 1, 12, 2, 0, 0));
+            now = now.AddSeconds(126);
+            payload = ObserveRace(tracker, ref now, RaceSample(6, 1, 12, 2, 0, 0));
+
+            Check(payload != null, "DNF emits after the finish window");
             if (payload == null) return;
             Check(payload.driver.finishStatus == "DNF", "DNF status is reported");
-            Check(payload.driver.finishPosition == 9, "DNF finish position is reported");
+            Check(payload.driver.finishPosition == 12, "DNF uses the final classification position");
             Check(payload.driver.totalTimeMs == null, "DNF has no total time");
+        }
+
+        private static void TestRaceTrackerUsesFinalGridSlot()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 20, 15, 0, DateTimeKind.Utc);
+
+            // The field is still being placed after the session turns green.
+            RaceSessionSample sample = RaceSample(5, 0, 22, 0, 0, 30000);
+            sample.LocalStartLights = 0;
+            sample.LocalDriver.StartPhase = 0;
+            Check(ObserveRace(tracker, ref now, sample) == null, "pre-lights green does not emit");
+
+            sample = RaceSample(5, 0, 23, 0, 0, 30000);
+            sample.LocalStartLights = 0;
+            sample.LocalDriver.StartPhase = 0;
+            ObserveRace(tracker, ref now, sample);
+
+            // Late cars are inserted ahead, then the start lights go green.
+            sample = RaceSample(5, 0, 24, 0, 0, 30000);
+            sample.LocalStartLights = 1;
+            sample.LocalDriver.StartPhase = 0;
+            ObserveRace(tracker, ref now, sample);
+
+            sample = RaceSample(5, 0, 24, 0, 0, 30000);
+            sample.LocalStartLights = RaceSessionTracker.StartLightsGreen;
+            sample.LocalDriver.StartPhase = RaceSessionTracker.StartPhaseGreen;
+            ObserveRace(tracker, ref now, sample);
+
+            // Positions gained after the start must not change the recorded grid slot.
+            sample = RaceSample(5, 1, 20, 0, 30000, 30000);
+            ObserveRace(tracker, ref now, sample);
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(6, 3, 18, 1, 30000, 30000));
+
+            Check(payload != null, "race emits after a shuffled start");
+            if (payload == null) return;
+            Check(payload.driver.startPosition == 24, "start position is the final grid slot");
+            Check(payload.driver.finishPosition == 18, "finish position is still captured");
+        }
+
+        private static void TestRaceTrackerLocksGridWhenCarMoves()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 20, 20, 0, DateTimeKind.Utc);
+
+            RaceSessionSample sample = RaceSample(5, 0, 22, 0, 0, 30000);
+            sample.LocalStartLights = 0;
+            sample.LocalDriver.StartPhase = 0;
+            ObserveRace(tracker, ref now, sample);
+
+            sample = RaceSample(5, 0, 24, 0, 0, 30000);
+            sample.LocalStartLights = 0;
+            sample.LocalDriver.StartPhase = 0;
+            sample.LocalCarSpeed = 6f;
+            ObserveRace(tracker, ref now, sample);
+
+            // Once the car is moving the start is over, even if the start lights
+            // fields are unavailable and RaceRoom never reports a green phase.
+            sample = RaceSample(5, 1, 20, 0, 30000, 30000);
+            sample.LocalCarSpeed = 20f;
+            ObserveRace(tracker, ref now, sample);
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(6, 3, 18, 1, 30000, 30000));
+
+            Check(payload != null, "race emits after a moving start");
+            if (payload == null) return;
+            Check(payload.driver.startPosition == 24, "car movement locks the final grid slot");
+            Check(payload.driver.finishPosition == 18, "finish position is still captured");
+        }
+
+        private static void TestRaceTrackerWaitsForDisqualifiedPosition()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 20, 30, 0, DateTimeKind.Utc);
+
+            ObserveRace(tracker, ref now, RaceSample(5, 0, 10, 0, 0, 30000));
+            ObserveRace(tracker, ref now, RaceSample(5, 7, 10, 0, 30000, 30000));
+
+            // RaceRoom reports the DQ before the final classification position.
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(5, 7, 17, 5, 0, 30000));
+            Check(payload == null, "DQ waits for the final classification");
+
+            ObserveRace(tracker, ref now, RaceSample(6, 7, 25, 5, 0, 30000));
+            now = now.AddSeconds(126);
+            payload = ObserveRace(tracker, ref now, RaceSample(6, 7, 25, 5, 0, 30000));
+
+            Check(payload != null, "DQ emits after the finish window");
+            if (payload == null) return;
+            Check(payload.driver.finishStatus == "DQ", "DQ status is reported");
+            Check(payload.driver.finishPosition == 25, "DQ uses the final classification position");
+            Check(payload.driver.totalTimeMs == null, "DQ has no total time");
         }
 
         private static void TestRaceTrackerWaitsForLateFinisher()
@@ -270,19 +374,19 @@ namespace RaceRoomTracker.Plugin.Tests
             var tracker = new RaceSessionTracker();
             DateTime now = new DateTime(2026, 11, 30, 20, 30, 0, DateTimeKind.Utc);
 
-            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 0, 4, 1, 0, 30000)));
-            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 1, 3, 1, 30000, 30000)));
-            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 2, 3, 1, 31000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 0, 4, 0, 0, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 1, 3, 0, 30000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 2, 3, 0, 31000, 30000)));
 
             // The leader has finished (checkered), the local driver is still on track.
-            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(6, 2, 3, 1, 31000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(6, 2, 3, 0, 31000, 30000)));
             now = now.AddSeconds(60);
-            Check(ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(6, 2, 3, 1, 31000, 30000))) == null,
+            Check(ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(6, 2, 3, 0, 31000, 30000))) == null,
                 "checkered does not emit while a late finisher is still on track");
 
             now = now.AddSeconds(10);
             RaceResultPayload payload = ObserveRace(
-                tracker, ref now, TimeBasedSample(RaceSample(6, 3, 3, 2, 30000, 30000)));
+                tracker, ref now, TimeBasedSample(RaceSample(6, 3, 3, 1, 30000, 30000)));
 
             Check(payload != null, "late finisher still emits after crossing");
             if (payload == null) return;
@@ -295,13 +399,13 @@ namespace RaceRoomTracker.Plugin.Tests
             var tracker = new RaceSessionTracker();
             DateTime now = new DateTime(2026, 11, 30, 20, 45, 0, DateTimeKind.Utc);
 
-            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 0, 4, 1, 0, 30000)));
-            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 1, 4, 1, 30000, 30000)));
-            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(6, 1, 4, 1, 31000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 0, 4, 0, 0, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(5, 1, 4, 0, 30000, 30000)));
+            ObserveRace(tracker, ref now, TimeBasedSample(RaceSample(6, 1, 4, 0, 31000, 30000)));
 
             now = now.AddSeconds(126);
             RaceResultPayload payload = ObserveRace(
-                tracker, ref now, TimeBasedSample(RaceSample(6, 1, 4, 1, 31000, 30000)));
+                tracker, ref now, TimeBasedSample(RaceSample(6, 1, 4, 0, 31000, 30000)));
 
             Check(payload != null, "unfinished driver still emits when the finish window closes");
             if (payload == null) return;
@@ -314,11 +418,11 @@ namespace RaceRoomTracker.Plugin.Tests
             var tracker = new RaceSessionTracker();
             DateTime now = new DateTime(2026, 11, 30, 21, 0, 0, DateTimeKind.Utc);
 
-            ObserveRace(tracker, ref now, RaceSample(5, 0, 4, 1, 0, 30000));
+            ObserveRace(tracker, ref now, RaceSample(5, 0, 4, 0, 0, 30000));
             now = now.AddSeconds(1);
-            ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 1, 0, 30000));
+            ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 0, 0, 30000));
             now = now.AddSeconds(126);
-            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 1, 0, 30000));
+            RaceResultPayload payload = ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 0, 0, 30000));
 
             Check(payload != null, "checkered emits after the grace period");
             if (payload == null) return;
@@ -326,11 +430,11 @@ namespace RaceRoomTracker.Plugin.Tests
             Check(payload.driver.finishPosition == 2, "checkered position is used");
 
             now = now.AddSeconds(1);
-            Check(ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 1, 0, 30000)) == null,
+            Check(ObserveRace(tracker, ref now, RaceSample(6, 0, 2, 0, 0, 30000)) == null,
                 "a race emits only once");
 
-            ObserveRace(tracker, ref now, RaceSample(1, 0, 0, 1, 0, 0));
-            Check(ObserveRace(tracker, ref now, RaceSample(5, 0, 3, 1, 0, 29000)) == null,
+            ObserveRace(tracker, ref now, RaceSample(1, 0, 0, 0, 0, 0));
+            Check(ObserveRace(tracker, ref now, RaceSample(5, 0, 3, 0, 0, 29000)) == null,
                 "tracker resets after the session");
         }
 
@@ -339,11 +443,11 @@ namespace RaceRoomTracker.Plugin.Tests
             var tracker = new RaceSessionTracker();
             DateTime now = new DateTime(2026, 11, 30, 22, 0, 0, DateTimeKind.Utc);
 
-            RaceSessionSample practice = RaceSample(5, 0, 1, 1, 0, 30000);
+            RaceSessionSample practice = RaceSample(5, 0, 1, 0, 0, 30000);
             practice.SessionType = 0;
             Check(ObserveRace(tracker, ref now, practice) == null, "practice is ignored");
 
-            RaceSessionSample singleRace = RaceSample(6, 3, 1, 2, 30000, 30000);
+            RaceSessionSample singleRace = RaceSample(6, 3, 1, 1, 30000, 30000);
             singleRace.GameMode = 3;
             Check(ObserveRace(tracker, ref now, singleRace) == null, "offline single race is ignored");
         }
@@ -446,7 +550,8 @@ namespace RaceRoomTracker.Plugin.Tests
                 Place = position,
                 FinishStatus = finishStatus,
                 CompletedLaps = completedLaps,
-                BestLapMs = bestLapMs
+                BestLapMs = bestLapMs,
+                StartPhase = RaceSessionTracker.StartPhaseGreen
             };
 
             var other = new RaceDriverSample
@@ -458,7 +563,7 @@ namespace RaceRoomTracker.Plugin.Tests
                 CarId = 5,
                 CarClassId = 4,
                 Place = 1,
-                FinishStatus = 2,
+                FinishStatus = 1,
                 CompletedLaps = completedLaps,
                 BestLapMs = 29000
             };
@@ -477,6 +582,9 @@ namespace RaceRoomTracker.Plugin.Tests
                 LocalPosition = position,
                 LocalFinishStatus = finishStatus,
                 LocalCompletedLaps = completedLaps,
+                LocalStartLights = RaceSessionTracker.StartLightsGreen,
+                LocalIncidentPoints = 4,
+                LocalMaxIncidentPoints = 10,
                 PreviousLapTimeMs = previousLapMs,
                 LocalBestLapMs = bestLapMs,
                 LocalDriver = local,
@@ -510,7 +618,9 @@ namespace RaceRoomTracker.Plugin.Tests
                     finishStatus = "Finished",
                     completedLaps = 3,
                     bestLapMs = 30000,
-                    totalTimeMs = 93000
+                    totalTimeMs = 93000,
+                    incidentPoints = 4,
+                    maxIncidentPoints = 10
                 }
             };
         }

@@ -36,6 +36,9 @@ namespace RaceRoomTracker.Plugin
         {
             InitializeComponent();
 
+            Version version = typeof(SettingsControl).Assembly.GetName().Version;
+            VersionTextBlock.Text = "v" + (version != null ? version.ToString(3) : "unknown");
+
             _statusTimer = new DispatcherTimer();
             _statusTimer.Interval = TimeSpan.FromSeconds(1);
             _statusTimer.Tick += StatusTimer_Tick;

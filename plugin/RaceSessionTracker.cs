@@ -19,6 +19,8 @@ namespace RaceRoomTracker.Plugin
         public int FinishStatus;
         public int CompletedLaps;
         public int BestLapMs;
+        /// <summary>StartPhase: 0 waiting, 1 corridor, 2 green, -1 unavailable.</summary>
+        public int StartPhase;
     }
 
     /// <summary>
@@ -39,6 +41,11 @@ namespace RaceRoomTracker.Plugin
         public int LocalPosition;
         public int LocalFinishStatus;
         public int LocalCompletedLaps;
+        public int LocalStartLights;
+        /// <summary>Local car speed in metres per second; 0 when unavailable.</summary>
+        public float LocalCarSpeed;
+        public int LocalIncidentPoints;
+        public int LocalMaxIncidentPoints;
         public int PreviousLapTimeMs;
         public int LocalBestLapMs;
         public RaceDriverSample LocalDriver;
@@ -62,10 +69,13 @@ namespace RaceRoomTracker.Plugin
     {
         public const int SessionRace = 2;
         public const int PhaseGarage = 1;
+        public const int PhaseGridwalk = 2;
         public const int PhaseFormation = 3;
         public const int PhaseCountdown = 4;
         public const int PhaseGreen = 5;
         public const int PhaseCheckered = 6;
+        public const int StartPhaseGreen = 2;
+        public const int StartLightsGreen = 6;
         public const int ModeMultiplayer = 5;
         public const int ModeMultiplayerRanked = 6;
 
@@ -93,6 +103,8 @@ namespace RaceRoomTracker.Plugin
         private DateTime? _finishedAtUtc;
         private DateTime? _checkeredAtUtc;
         private int? _startPosition;
+        private int? _gridPosition;
+        private bool _localStartComplete;
         private int? _finishPosition;
         private string _finishStatus;
 
@@ -138,6 +150,12 @@ namespace RaceRoomTracker.Plugin
                 StartSession(sample);
             }
 
+            // Keep the latest grid slot until the local car's own start is complete.
+            // RaceRoom can shuffle the order while cars load in before the lights, and
+            // staggered starts release later groups after the session is already green.
+            if (!_localStartComplete)
+                TrackGridPosition(sample);
+
             if (!_startedAtUtc.HasValue &&
                 (sample.SessionPhase == PhaseGreen || sample.SessionPhase == PhaseCheckered))
             {
@@ -146,6 +164,10 @@ namespace RaceRoomTracker.Plugin
 
             if (!_startedAtUtc.HasValue)
                 return null;
+
+            // The start can complete after the session phase turns green.
+            if (!_localStartComplete)
+                TrackGridPosition(sample);
 
             TrackLaps(sample);
             TrackFinish(sample, nowUtc);
@@ -159,14 +181,17 @@ namespace RaceRoomTracker.Plugin
 
             bool shouldEmit = false;
 
-            // A final status (Finished, DNF, DQ, ...) is the local driver's own result.
-            if (_finishStatus != null)
+            if (_finishStatus != null &&
+                string.Equals(_finishStatus, "Finished", StringComparison.Ordinal))
             {
+                // A normal finish is final the moment RaceRoom reports it.
                 shouldEmit = true;
             }
             else if (checkered && _checkeredAtUtc.HasValue)
             {
-                // Give the local driver time to cross the line after the leader.
+                // Give the local driver time to cross the line after the leader, and
+                // give DNF/DNQ/DNS/DQ classifications time to settle at their final
+                // position. Keep polling the position until this point.
                 shouldEmit = nowUtc - _checkeredAtUtc.Value >= CheckeredGrace;
             }
             else if (_checkeredAtUtc.HasValue || sample.SessionPhase == PhaseGarage)
@@ -197,6 +222,8 @@ namespace RaceRoomTracker.Plugin
             _finishedAtUtc = null;
             _checkeredAtUtc = null;
             _startPosition = null;
+            _gridPosition = null;
+            _localStartComplete = false;
             _finishPosition = null;
             _finishStatus = null;
             _allLapsObserved = false;
@@ -231,8 +258,8 @@ namespace RaceRoomTracker.Plugin
 
             if (sample.SessionPhase == PhaseGreen && sample.LocalCompletedLaps == 0)
             {
-                if (sample.LocalPosition > 0)
-                    _startPosition = sample.LocalPosition;
+                // Prefer the grid slot tracked while the field was still forming.
+                _startPosition = _gridPosition ?? LocalPlace(sample);
                 _allLapsObserved = true;
             }
             else
@@ -243,6 +270,74 @@ namespace RaceRoomTracker.Plugin
             }
 
             _lastCompletedLaps = sample.LocalCompletedLaps;
+        }
+
+        /// <summary>
+        /// Tracks the local car's grid slot until its own start is complete. RaceRoom
+        /// reports session green before every start group has gone green, so a single
+        /// sample at the green phase can capture the order before late cars are placed.
+        /// </summary>
+        private void TrackGridPosition(RaceSessionSample sample)
+        {
+            // Gridwalk can still show the qualifying order, so wait for formation
+            // before trusting the reported place. The green phase is included for
+            // servers that skip straight from the garage to the start.
+            if (sample.SessionPhase == PhaseFormation
+                || sample.SessionPhase == PhaseCountdown
+                || sample.SessionPhase == PhaseGreen
+                || sample.SessionPhase == PhaseCheckered)
+            {
+                int? place = LocalPlace(sample);
+                if (place.HasValue)
+                    _gridPosition = place;
+            }
+
+            if (_startedAtUtc.HasValue && _allLapsObserved && _gridPosition.HasValue)
+                _startPosition = _gridPosition;
+
+            if (LocalStartComplete(sample))
+                _localStartComplete = true;
+        }
+
+        private static int? LocalPlace(RaceSessionSample sample)
+        {
+            if (sample.LocalPosition > 0)
+                return sample.LocalPosition;
+
+            RaceDriverSample local = sample.LocalDriver;
+            if (local != null && local.Place > 0)
+                return local.Place;
+
+            return null;
+        }
+
+        private static bool LocalStartComplete(RaceSessionSample sample)
+        {
+            RaceDriverSample local = sample.LocalDriver;
+            bool hasStartPhase = local != null && local.StartPhase >= 0;
+            bool hasStartLights = sample.LocalStartLights >= 0;
+
+            // Staggered starts can have a later group waiting after the lights go green,
+            // so prefer the local car's own start phase when RaceRoom provides it.
+            if (hasStartPhase && local.StartPhase == StartPhaseGreen)
+                return true;
+            if (hasStartLights && sample.LocalStartLights == StartLightsGreen)
+                return true;
+            if (sample.LocalCompletedLaps > 0)
+                return true;
+            if (sample.SessionPhase == PhaseCheckered)
+                return true;
+
+            // The car moving means the start procedure has released it, even when
+            // an older shared-memory version does not expose the start fields.
+            if (sample.LocalCarSpeed > 5f)
+                return true;
+
+            // Older shared-memory versions do not expose the start procedure fields.
+            if (!hasStartPhase && !hasStartLights)
+                return sample.SessionPhase == PhaseGreen;
+
+            return false;
         }
 
         private void TrackLaps(RaceSessionSample sample)
@@ -278,16 +373,24 @@ namespace RaceRoomTracker.Plugin
 
         private void TrackFinish(RaceSessionSample sample, DateTime nowUtc)
         {
+            if (_finishStatus == null)
+            {
+                string status = FinishStatusName(sample.LocalFinishStatus);
+                if (status != null)
+                {
+                    _finishStatus = status;
+                    _finishedAtUtc = nowUtc;
+                }
+            }
+
+            // DQ/DNF can be reported before the final classification is published.
+            // Keep the last positive position and update it while we wait to emit.
             if (_finishStatus != null)
-                return;
-
-            string status = FinishStatusName(sample.LocalFinishStatus);
-            if (status == null)
-                return;
-
-            _finishStatus = status;
-            _finishPosition = sample.LocalPosition > 0 ? (int?)sample.LocalPosition : null;
-            _finishedAtUtc = nowUtc;
+            {
+                int? place = LocalPlace(sample);
+                if (place.HasValue)
+                    _finishPosition = place;
+            }
         }
 
         private RaceResultPayload BuildPayload(RaceSessionSample sample, DateTime nowUtc)
@@ -319,7 +422,14 @@ namespace RaceRoomTracker.Plugin
                     finishStatus = _finishStatus ?? "Unknown",
                     completedLaps = sample.LocalCompletedLaps,
                     bestLapMs = BestLapMs(sample, driver),
-                    totalTimeMs = ComputeTotalTime(sample)
+                    totalTimeMs = ComputeTotalTime(sample),
+                    // RaceRoom exposes incident points for the local car only (-1 = N/A).
+                    incidentPoints = sample.LocalIncidentPoints >= 0
+                        ? (int?)sample.LocalIncidentPoints
+                        : null,
+                    maxIncidentPoints = sample.LocalMaxIncidentPoints >= 0
+                        ? (int?)sample.LocalMaxIncidentPoints
+                        : null
                 }
             };
         }
@@ -421,13 +531,15 @@ namespace RaceRoomTracker.Plugin
 
         private static string FinishStatusName(int status)
         {
+            // R3E.Constant.FinishStatus: -1 unavailable, 0 still on track,
+            // 1 finished, 2 DNF, 3 DNQ, 4 DNS, 5 DQ.
             switch (status)
             {
-                case 2: return "Finished";
-                case 3: return "DNF";
-                case 4: return "DNQ";
-                case 5: return "DNS";
-                case 6: return "DQ";
+                case 1: return "Finished";
+                case 2: return "DNF";
+                case 3: return "DNQ";
+                case 4: return "DNS";
+                case 5: return "DQ";
                 default: return null;
             }
         }
