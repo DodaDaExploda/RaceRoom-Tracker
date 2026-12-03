@@ -58,6 +58,8 @@ export function buildPluginReleaseEmbed(data: PluginReleaseNotes): DiscordEmbed 
   lines.push('');
   lines.push(`**Version:** v${data.version}  •  **Released:** ${data.releasedAt}`);
   lines.push('');
+  const download = data.url ? `[GitHub release](${data.url})` : 'the GitHub release';
+  lines.push(`📥 **Install/update:** Download \`RaceRoomTracker.Plugin.dll\` from the ${download}, close SimHub, replace the DLL in your SimHub install folder, then start SimHub.`);
   lines.push('💡 Open the RaceRoom Tracker settings in SimHub to verify the installed version.');
 
   return {
