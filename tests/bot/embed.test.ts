@@ -28,22 +28,17 @@ describe('buildPbEmbed', () => {
     const embed = buildPbEmbed(data);
     expect(embed.title).toBe('🏁 New RaceRoom PB');
     expect(embed.color).toBe(0x2ecc71);
-    expect(embed.description).toBe('Driver One set a new personal best!');
     expect(embed.footer?.text).toBe('RaceRoom · RaceRoom Tracker');
-    expect(embed.timestamp).toBe('2026-11-29T12:00:00.000Z');
-    expect(embed.fields?.map((field) => field.name)).toEqual([
-      'Time',
-      'Delta',
-      'Track',
-      'Car',
-      'Session',
-      'Driver',
-    ]);
-    expect(embed.fields?.[0]?.value).toBe('1:31.234');
-    expect(embed.fields?.[1]?.value).toBe('-0.456s');
-    expect(embed.fields?.[2]?.value).toBe('Bathurst — Mountain Circuit');
-    expect(embed.fields?.[3]?.value).toBe('BMW M4 GT3 — GT3');
-    expect(embed.fields?.[5]?.value).toBe('Driver One');
+    expect(embed.timestamp).toBeUndefined();
+    expect(embed.fields).toBeUndefined();
+    expect(embed.description).toBe(
+      '**Driver One** set a new personal best!\n\n' +
+        '🌍 **Track:** Bathurst — Mountain Circuit\n' +
+        '🏎️ **Car:** BMW M4 GT3 — GT3\n' +
+        '⏱️ **Lap time:** 1:31.234\n' +
+        '📊 **Delta:** -0.456s\n' +
+        '📋 **Session:** Race',
+    );
   });
 
   it('falls back to names without exposing internal ids', () => {
@@ -54,9 +49,10 @@ describe('buildPbEmbed', () => {
       carClassName: '',
     });
 
-    expect(embed.description).toBe('Unknown driver set a new personal best!');
-    expect(embed.fields?.[2]?.value).toBe('Bathurst');
-    expect(embed.fields?.[3]?.value).toBe('BMW M4 GT3 — Unknown class');
+    expect(embed.description).toContain('**Unknown driver** set a new personal best!');
+    expect(embed.description).toContain('🌍 **Track:** Bathurst');
+    expect(embed.description).not.toContain('Unknown layout');
+    expect(embed.description).toContain('BMW M4 GT3 — Unknown class');
     expect(JSON.stringify(embed)).not.toContain('user-1');
     expect(JSON.stringify(embed)).not.toContain('RR user');
   });

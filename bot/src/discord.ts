@@ -166,7 +166,7 @@ async function announceInChannel(
       }
     }
 
-    await postNewAnnouncement(env, data, channelId, body);
+    await postNewAnnouncement(env, data, channelId, body, tracked?.message_id);
   } catch (error) {
     console.error(`Failed to announce PB in channel ${channelId}`, error);
   }
@@ -177,6 +177,7 @@ async function postNewAnnouncement(
   data: PbEmbedData,
   channelId: string,
   body: string,
+  previousMessageId?: string,
 ): Promise<void> {
   const path = `/channels/${encodeURIComponent(channelId)}/messages`;
   const result = await sendDiscordMessage(env, path, 'POST', body);
@@ -211,6 +212,10 @@ async function postNewAnnouncement(
     lap_id: data.lapId,
     updated_at: null,
   });
+
+  if (previousMessageId && previousMessageId !== result.messageId) {
+    await deleteDiscordMessage(env, channelId, previousMessageId);
+  }
 }
 
 /**
@@ -304,6 +309,8 @@ async function publishRaceInChannel(
 function toRaceEmbedData(race: RaceRow, rows: RaceParticipantRow[]): RaceEmbedData {
   const participants = rows.map((row) => ({
     name: firstReadable(row.display_name, row.player_name, 'Unknown driver'),
+    carName: firstReadable(row.car_name, 'Unknown car'),
+    carClassName: row.car_class_name ?? null,
     startPosition: row.start_position,
     finishPosition: row.finish_position,
     finishStatus: firstReadable(row.finish_status, 'Unknown'),

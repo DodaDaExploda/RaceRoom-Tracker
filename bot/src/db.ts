@@ -93,6 +93,8 @@ export interface RaceParticipantRow {
   car_number: number | null;
   car_id: number | null;
   car_class_id: number | null;
+  car_name: string | null;
+  car_class_name: string | null;
   start_position: number | null;
   finish_position: number | null;
   finish_status: string | null;
@@ -882,9 +884,12 @@ export async function listRaceParticipants(
   return all<RaceParticipantRow>(
     db
       .prepare(
-        `SELECT rp.*, COALESCE(u.display_name, u.player_name, rp.player_name) AS display_name
+        `SELECT rp.*,
+                COALESCE(u.display_name, u.player_name, rp.player_name) AS display_name,
+                c.name AS car_name, c.class_name AS car_class_name
          FROM race_participants rp
          LEFT JOIN users u ON u.guild_id = rp.guild_id AND u.discord_user_id = rp.discord_user_id
+         LEFT JOIN cars c ON c.model_id = rp.car_id AND c.class_id = rp.car_class_id
          WHERE rp.race_id = ?
          ORDER BY rp.id ASC`,
       )

@@ -5,6 +5,7 @@ import {
   insertRace,
   touchRace,
   updateUserAfterUpload,
+  upsertCar,
   upsertRaceParticipant,
   upsertTrack,
 } from './db';
@@ -109,6 +110,8 @@ export function isValidRacePayload(value: unknown): value is RacePayload {
     !isNonNegativeInteger(driver.carNumber) ||
     !isNonNegativeInteger(driver.carId) ||
     !isNonNegativeInteger(driver.carClassId) ||
+    (driver.carName !== undefined && typeof driver.carName !== 'string') ||
+    (driver.carClassName !== undefined && typeof driver.carClassName !== 'string') ||
     !isValidPosition(driver.startPosition) ||
     !isValidPosition(driver.finishPosition) ||
     typeof driver.finishStatus !== 'string' ||
@@ -179,6 +182,15 @@ export async function handleRaceIngestion(
       payload.trackName,
       payload.layoutName,
     );
+    if (typeof payload.driver.carName === 'string' && payload.driver.carName.trim()) {
+      await upsertCar(
+        env.DB,
+        payload.driver.carId,
+        payload.driver.carClassId,
+        payload.driver.carName,
+        payload.driver.carClassName,
+      );
+    }
     const existing = await findRaceForUpload(env.DB, user.guild_id, payload);
     const race = existing ?? (await insertRace(env.DB, user.guild_id, payload, now));
 

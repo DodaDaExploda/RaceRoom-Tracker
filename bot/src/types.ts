@@ -34,6 +34,8 @@ export interface RaceDriverPayload {
   carNumber: number;
   carId: number;
   carClassId: number;
+  carName?: string;
+  carClassName?: string;
   startPosition: number | null;
   finishPosition: number | null;
   finishStatus: string;
@@ -67,6 +69,8 @@ export interface RacePayload {
 /** One driver line in a race embed. */
 export interface RaceEmbedParticipant {
   name: string;
+  carName: string;
+  carClassName: string | null;
   startPosition: number | null;
   finishPosition: number | null;
   finishStatus: string;
@@ -82,6 +86,7 @@ export interface PluginReleaseNotes {
   releasedAt: string;
   summary: string;
   changes: string[];
+  url?: string;
 }
 
 /** All values needed to build a consolidated race embed. */

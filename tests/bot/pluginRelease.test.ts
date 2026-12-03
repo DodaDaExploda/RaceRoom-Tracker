@@ -151,17 +151,14 @@ describe('plugin release notes', () => {
   it('builds an embed with the version, changes, and verification hint', () => {
     const embed = buildPluginReleaseEmbed(PLUGIN_RELEASE);
     expect(embed.title).toContain(`v${PLUGIN_RELEASE.version}`);
-    expect(embed.description).toBe(PLUGIN_RELEASE.summary);
-    const changes = embed.fields?.find((field) => field.name === 'What changed')?.value ?? '';
+    expect(embed.description).toContain(PLUGIN_RELEASE.summary);
     for (const change of PLUGIN_RELEASE.changes) {
-      expect(changes).toContain(change);
+      expect(embed.description).toContain(change);
     }
-    expect(embed.fields?.find((field) => field.name === 'Latest version')?.value).toBe(
-      `v${PLUGIN_RELEASE.version}`,
-    );
-    expect(embed.fields?.find((field) => field.name === 'How to check')?.value).toContain(
-      'settings',
-    );
+    expect(embed.description).toContain(`v${PLUGIN_RELEASE.version}`);
+    expect(embed.description).toContain('settings');
+    expect(embed.timestamp).toBeUndefined();
+    expect(embed.fields).toBeUndefined();
   });
 });
 

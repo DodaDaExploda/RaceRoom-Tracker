@@ -239,6 +239,15 @@ namespace RaceRoomTracker.Plugin
                     RaceResultPayload racePayload = _raceTracker.Observe(raceSample, DateTime.UtcNow);
                     if (racePayload != null)
                     {
+                        if (racePayload.driver != null)
+                        {
+                            StatusDataBase normalized = data.NewData;
+                            racePayload.driver.carName = FirstNonEmpty(normalized.CarModel);
+                            racePayload.driver.carClassName = FirstNonEmpty(
+                                ClassNameFromNormalized(normalized.CarClass),
+                                "Unknown class");
+                        }
+
                         if (Uploader.TryEnqueue(racePayload))
                         {
                             SimHub.Logging.Current.Info(

@@ -25,50 +25,46 @@ export function buildPbEmbed(data: PbEmbedData): DiscordEmbed {
   const car = readable(data.carName, 'Unknown car');
   const carClass = readable(data.carClassName, 'Unknown class');
 
-  const timestamp = Number.isFinite(Date.parse(data.recordedAt))
-    ? new Date(data.recordedAt).toISOString()
-    : new Date().toISOString();
+  const lines: string[] = [];
+  lines.push(`**${driver}** set a new personal best!`);
+  lines.push('');
+  lines.push(`🌍 **Track:** ${combine(track, layout)}`);
+  lines.push(`🏎️ **Car:** ${car} — ${carClass}`);
+  lines.push(`⏱️ **Lap time:** ${formatLapTime(data.lapTimeMs)}`);
+  lines.push(`📊 **Delta:** ${formatDelta(data.deltaMs)}`);
+  lines.push(`📋 **Session:** ${data.sessionType || 'Unknown'}`);
 
   return {
     title: '🏁 New RaceRoom PB',
     color: 0x2ecc71,
-    description: `${driver} set a new personal best!`,
-    fields: [
-      { name: 'Time', value: formatLapTime(data.lapTimeMs), inline: true },
-      { name: 'Delta', value: formatDelta(data.deltaMs), inline: true },
-      { name: 'Track', value: combine(track, layout), inline: false },
-      { name: 'Car', value: `${car} — ${carClass}`, inline: false },
-      { name: 'Session', value: data.sessionType || 'Unknown', inline: true },
-      { name: 'Driver', value: driver, inline: true },
-    ],
+    description: lines.join('\n'),
     footer: { text: 'RaceRoom · RaceRoom Tracker' },
-    timestamp,
   };
 }
 
 /** A one-off announcement for a new plugin build. */
 export function buildPluginReleaseEmbed(data: PluginReleaseNotes): DiscordEmbed {
+  const changes = data.changes.map((change) => `• ${change}`).join('\n');
+
+  const title = data.url
+    ? `[🔧 RaceRoom Tracker plugin v${data.version}](${data.url})`
+    : `🔧 RaceRoom Tracker plugin v${data.version}`;
+
+  const lines: string[] = [];
+  lines.push(data.summary);
+  lines.push('');
+  lines.push('**Changes:**');
+  lines.push(changes);
+  lines.push('');
+  lines.push(`**Version:** v${data.version}  •  **Released:** ${data.releasedAt}`);
+  lines.push('');
+  lines.push('💡 Open the RaceRoom Tracker settings in SimHub to verify the installed version.');
+
   return {
-    title: `🔧 RaceRoom Tracker plugin v${data.version}`,
+    title,
     color: 0xe67e22,
-    description: data.summary,
-    fields: [
-      {
-        name: 'What changed',
-        value: data.changes.map((change) => `• ${change}`).join('\n'),
-        inline: false,
-      },
-      { name: 'Latest version', value: `v${data.version}`, inline: true },
-      { name: 'Released', value: data.releasedAt, inline: true },
-      {
-        name: 'How to check',
-        value:
-          'Open the RaceRoom Tracker settings in SimHub. The installed version is shown next to the title.',
-        inline: false,
-      },
-    ],
+    description: lines.join('\n'),
     footer: { text: 'RaceRoom · RaceRoom Tracker' },
-    timestamp: new Date().toISOString(),
   };
 }
 
@@ -119,12 +115,17 @@ export function buildRaceEmbed(data: RaceEmbedData): DiscordEmbed {
   const participants = [...data.participants].sort(compareParticipants);
 
   const lines: string[] = [];
+  lines.push(`🌍 **Track:** ${combine(track, layout)}`);
+  lines.push(`📋 **Session:** ${modeLabel(data.gameMode)} · ${raceDistance(data.sessionLaps)} · started ${formatDiscordTimestamp(data.startedAt)}`);
+  lines.push('');
+
   for (let index = 0; index < participants.length; index++) {
     const participant = participants[index];
     if (!participant) continue;
 
     const position = participant.finishPosition;
     const place = position && position > 0 ? `P${position}` : '—';
+    const car = readable(participant.carName, 'Unknown car');
     const start =
       participant.startPosition && participant.startPosition > 0
         ? `start P${participant.startPosition}`
@@ -143,14 +144,19 @@ export function buildRaceEmbed(data: RaceEmbedData): DiscordEmbed {
     const details = [status, incidents, start, best, total].filter(
       (value): value is string => Boolean(value),
     );
-    lines.push(`**${place}** ${participant.name}${details.length ? ` — ${details.join(' · ')}` : ''}`);
+    lines.push(`**${place}** ${participant.name} — ${car}${details.length ? ` · ${details.join(' · ')}` : ''}`);
   }
 
   if (participants.length > 25) {
     const hidden = participants.length - 25;
-    lines.length = 25;
+    lines.length = 25 + 2; // keep header + 24 lines + summary
     lines.push(`…and ${hidden} more reported ${hidden === 1 ? 'driver' : 'drivers'}.`);
   }
+
+  lines.push('');
+  lines.push(`📊 ${participants.length} of ${data.participantCount} driver${
+    data.participantCount === 1 ? '' : 's'
+  } reported`);
 
   const fastest = participants.reduce<RaceEmbedParticipant | null>((best, participant) => {
     if (!participant.bestLapMs || participant.bestLapMs <= 0) return best;
@@ -158,39 +164,16 @@ export function buildRaceEmbed(data: RaceEmbedData): DiscordEmbed {
     return best;
   }, null);
 
-  const reported = `${participants.length} of ${data.participantCount} driver${
-    data.participantCount === 1 ? '' : 's'
-  } reported`;
-
-  const fields = [
-    {
-      name: 'Session',
-      value: [
-        modeLabel(data.gameMode),
-        raceDistance(data.sessionLaps),
-        `started ${formatDiscordTimestamp(data.startedAt)}`,
-      ].join(' · '),
-      inline: false,
-    },
-  ];
-
   if (fastest && fastest.bestLapMs) {
-    fields.push({
-      name: 'Fastest race lap',
-      value: `${fastest.name} — ${formatLapTime(fastest.bestLapMs)}`,
-      inline: false,
-    });
+    lines.push('');
+    lines.push(`⚡ Fastest race lap: **${fastest.name}** — ${formatLapTime(fastest.bestLapMs)}`);
   }
 
-  fields.push({ name: 'Reported drivers', value: reported, inline: false });
-
   return {
-    title: `🏁 RaceRoom race — ${combine(track, layout)}`,
+    title: '🏁 Race completed',
     color: 0x3498db,
     description: lines.length > 0 ? lines.join('\n') : 'Waiting for the first connected driver to finish.',
-    fields,
     footer: { text: 'RaceRoom · RaceRoom Tracker' },
-    timestamp: new Date().toISOString(),
   };
 }
 

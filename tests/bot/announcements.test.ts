@@ -257,23 +257,77 @@ describe('postPbEmbed', () => {
       updated_at: null,
     });
 
-    const calls: string[] = [];
+    const calls: Array<{ method: string; url: string }> = [];
     const responses = [
       fakeResponse(404, '{"message":"Unknown Message"}'),
       fakeResponse(200, '{"id":"msg-new"}'),
+      fakeResponse(204, ''),
     ];
 
     vi.stubGlobal('Headers', HeadersStub);
     vi.stubGlobal('fetch', async (input: unknown, init?: { method?: string }) => {
-      calls.push(init?.method ?? 'GET');
+      calls.push({ method: init?.method ?? 'GET', url: String(input) });
       return responses.shift() ?? fakeResponse(200, '{"id":"msg-unexpected"}');
     });
 
     await postPbEmbed(makeEnv(db), makePbData('lap-3'));
 
-    expect(calls).toEqual(['PATCH', 'POST']);
+    expect(calls.map((call) => call.method)).toEqual(['PATCH', 'POST', 'DELETE']);
+    expect(calls[2].url).toContain('/channels/channel-1/messages/msg-old');
     expect(db.posts).toHaveLength(2);
     expect(db.tracked[0].message_id).toBe('msg-new');
     expect(db.tracked[0].post_number).toBe(2);
+  });
+
+  it('deletes the old tracked message when posting a replacement outside the edit window', async () => {
+    const db = new FakeDb();
+    db.posts.push(
+      {
+        guild_id: 'guild-1',
+        channel_id: 'channel-1',
+        post_number: 1,
+        message_id: 'msg-old',
+        discord_user_id: 'user-1',
+        lap_id: 'lap-0',
+      },
+      {
+        guild_id: 'guild-1',
+        channel_id: 'channel-1',
+        post_number: 5,
+        message_id: 'msg-other',
+        discord_user_id: 'user-2',
+        lap_id: 'lap-x',
+      },
+    );
+    db.tracked.push({
+      guild_id: 'guild-1',
+      channel_id: 'channel-1',
+      discord_user_id: 'user-1',
+      track_id: 12,
+      layout_id: 3,
+      car_id: 45,
+      message_id: 'msg-old',
+      post_number: 1,
+      lap_id: 'lap-0',
+      updated_at: null,
+    });
+
+    const calls: Array<{ method: string; url: string }> = [];
+    const responses = [
+      fakeResponse(200, '{"id":"msg-new"}'),
+      fakeResponse(204, ''),
+    ];
+
+    vi.stubGlobal('Headers', HeadersStub);
+    vi.stubGlobal('fetch', async (input: unknown, init?: { method?: string }) => {
+      calls.push({ method: init?.method ?? 'GET', url: String(input) });
+      return responses.shift() ?? fakeResponse(200, '{"id":"msg-unexpected"}');
+    });
+
+    await postPbEmbed(makeEnv(db), makePbData('lap-4'));
+
+    expect(calls.map((call) => call.method)).toEqual(['POST', 'DELETE']);
+    expect(calls[1].url).toContain('/channels/channel-1/messages/msg-old');
+    expect(db.tracked[0].message_id).toBe('msg-new');
   });
 });

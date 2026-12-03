@@ -10,6 +10,8 @@ namespace RaceRoomTracker.Plugin
         public int carNumber { get; set; }
         public int carId { get; set; }
         public int carClassId { get; set; }
+        public string carName { get; set; }
+        public string carClassName { get; set; }
         public int? startPosition { get; set; }
         public int? finishPosition { get; set; }
         public string finishStatus { get; set; }
@@ -71,6 +73,8 @@ namespace RaceRoomTracker.Plugin
             sb.Append(",\"carNumber\":").Append(Json.Number(result.carNumber));
             sb.Append(",\"carId\":").Append(Json.Number(result.carId));
             sb.Append(",\"carClassId\":").Append(Json.Number(result.carClassId));
+            sb.Append(",\"carName\":").Append(Json.String(result.carName ?? ""));
+            sb.Append(",\"carClassName\":").Append(Json.String(result.carClassName ?? "Unknown class"));
             sb.Append(",\"startPosition\":").Append(Json.NumberOrNull(result.startPosition));
             sb.Append(",\"finishPosition\":").Append(Json.NumberOrNull(result.finishPosition));
             sb.Append(",\"finishStatus\":").Append(Json.String(result.finishStatus ?? "Unknown"));

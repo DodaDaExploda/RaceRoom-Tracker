@@ -51,6 +51,19 @@ describe('isValidRacePayload', () => {
     ).toBe(true);
   });
 
+  it('accepts optional car name and class name', () => {
+    expect(
+      isValidRacePayload({
+        ...validPayload,
+        driver: {
+          ...validPayload.driver,
+          carName: 'BMW M4 GT3',
+          carClassName: 'GT3',
+        },
+      }),
+    ).toBe(true);
+  });
+
   it.each([
     { label: 'leaderboard mode', payload: { ...validPayload, gameMode: 'LeaderboardChallenge' } },
     { label: 'unknown mode', payload: { ...validPayload, gameMode: 'SingleRace' } },
@@ -83,6 +96,14 @@ describe('isValidRacePayload', () => {
       payload: { ...validPayload, driver: { ...validPayload.driver, finishStatus: 2 } },
     },
     {
+      label: 'car name is not a string',
+      payload: { ...validPayload, driver: { ...validPayload.driver, carName: 123 } },
+    },
+    {
+      label: 'car class name is not a string',
+      payload: { ...validPayload, driver: { ...validPayload.driver, carClassName: false } },
+    },
+    {
       label: 'negative incident points',
       payload: { ...validPayload, driver: { ...validPayload.driver, incidentPoints: -1 } },
     },
@@ -109,6 +130,8 @@ const embedData: RaceEmbedData = {
   participants: [
     {
       name: 'Second Driver',
+      carName: 'BMW M4 GT3',
+      carClassName: 'GT3',
       startPosition: 2,
       finishPosition: 1,
       finishStatus: 'Finished',
@@ -119,6 +142,8 @@ const embedData: RaceEmbedData = {
     },
     {
       name: 'First Driver',
+      carName: 'Porsche 911 GT3 R',
+      carClassName: 'GT3',
       startPosition: 4,
       finishPosition: 2,
       finishStatus: 'Finished',
@@ -129,6 +154,8 @@ const embedData: RaceEmbedData = {
     },
     {
       name: 'DNF Driver',
+      carName: 'Audi R8 LMS GT3',
+      carClassName: 'GT3',
       startPosition: null,
       finishPosition: null,
       finishStatus: 'DNF',
@@ -143,37 +170,36 @@ const embedData: RaceEmbedData = {
 describe('buildRaceEmbed', () => {
   it('orders drivers by finish position and reports race details', () => {
     const embed = buildRaceEmbed(embedData);
-    expect(embed.title).toBe('🏁 RaceRoom race — Bathurst — Mountain Circuit');
+    expect(embed.title).toBe('🏁 Race completed');
     expect(embed.footer?.text).toBe('RaceRoom · RaceRoom Tracker');
+    expect(embed.timestamp).toBeUndefined();
+    expect(embed.fields).toBeUndefined();
 
     const lines = (embed.description ?? '').split('\n');
-    expect(lines[0]).toContain('**P1** Second Driver');
-    expect(lines[0]).toContain('start P2');
-    expect(lines[0]).toContain('incidents 2/10');
-    expect(lines[0]).toContain('total 1:05:30.123');
-    expect(lines[1]).toContain('**P2** First Driver');
-    expect(lines[1]).toContain('incidents 0');
-    expect(lines[1]).not.toContain('incidents 0/');
-    expect(lines[1]).toContain('best 1:31.234');
-    expect(lines[1]).not.toContain('total');
-    expect(lines[2]).toContain('**—** DNF Driver');
-    expect(lines[2]).toContain('DNF');
-    expect(lines[2]).toContain('incidents 8/10');
-
-    expect(embed.fields?.map((field) => field.name)).toEqual([
-      'Session',
-      'Fastest race lap',
-      'Reported drivers',
-    ]);
-    expect(embed.fields?.[0]?.value).toContain('Ranked multiplayer');
-    expect(embed.fields?.[0]?.value).toContain('8 laps');
-    expect(embed.fields?.[1]?.value).toBe('First Driver — 1:31.234');
-    expect(embed.fields?.[2]?.value).toBe('3 of 12 drivers reported');
+    expect(embed.description).not.toContain('🏁 **Race completed**');
+    expect(lines[0]).toContain('🌍 **Track:** Bathurst — Mountain Circuit');
+    expect(lines[1]).toContain('Ranked multiplayer');
+    expect(lines[1]).toContain('8 laps');
+    expect(lines[2]).toBe('');
+    expect(lines[3]).toContain('**P1** Second Driver — BMW M4 GT3');
+    expect(lines[3]).toContain('start P2');
+    expect(lines[3]).toContain('incidents 2/10');
+    expect(lines[3]).toContain('total 1:05:30.123');
+    expect(lines[4]).toContain('**P2** First Driver — Porsche 911 GT3 R');
+    expect(lines[4]).toContain('incidents 0');
+    expect(lines[4]).not.toContain('incidents 0/');
+    expect(lines[4]).toContain('best 1:31.234');
+    expect(lines[4]).not.toContain('total');
+    expect(lines[5]).toContain('**—** DNF Driver — Audi R8 LMS GT3');
+    expect(lines[5]).toContain('DNF');
+    expect(lines[5]).toContain('incidents 8/10');
+    expect(lines).toContain('📊 3 of 12 drivers reported');
+    expect(lines).toContain('⚡ Fastest race lap: **First Driver** — 1:31.234');
   });
 
   it('describes time-based races without inventing a lap count', () => {
     const embed = buildRaceEmbed({ ...embedData, sessionLaps: 0 });
-    expect(embed.fields?.[0]?.value).toContain('Time-based race');
+    expect(embed.description).toContain('Time-based race');
   });
 
   it('hides finished, unknown, and unavailable incident values', () => {
@@ -182,6 +208,8 @@ describe('buildRaceEmbed', () => {
       participants: [
         {
           name: 'Unclassified Driver',
+          carName: 'BMW M4 GT3',
+          carClassName: 'GT3',
           startPosition: 3,
           finishPosition: 5,
           finishStatus: 'Unknown',
@@ -192,12 +220,13 @@ describe('buildRaceEmbed', () => {
         },
       ],
     });
-    const line = (embed.description ?? '').split('\n')[0] ?? '';
-    expect(line).toContain('Unclassified Driver');
-    expect(line).toContain('start P3');
-    expect(line).toContain('best 1:35.000');
-    expect(line).not.toContain('Unknown');
-    expect(line).not.toContain('incidents');
+    const lines = (embed.description ?? '').split('\n');
+    expect(embed.description).not.toContain('🏁 **Race completed**');
+    const driverLine = lines.find((line) => line.includes('Unclassified Driver')) ?? '';
+    expect(driverLine).toContain('Unclassified Driver');
+    expect(driverLine).toContain('start P3');
+    expect(driverLine).toContain('best 1:35.000');
+    expect(driverLine).not.toContain('incidents');
   });
 
   it('keeps internal IDs out of the embed', () => {
