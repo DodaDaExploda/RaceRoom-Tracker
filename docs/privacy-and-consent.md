@@ -33,6 +33,7 @@ For each race result:
 - A field fingerprint (hash of the sorted human RaceRoom user IDs) used only to correlate uploads
 - The member's own RaceRoom user ID, player name, car number, car/class IDs
 - Grid position, finish position, finish status, completed laps
+- The member's own incident points and the server incident limit, when RaceRoom reports them
 - Best race lap and total race time, when the plugin can calculate them
 
 Personal bests are stored per Discord user, track/layout, and car. Tracks and cars are stored once in small lookup tables. The bot also stores Discord announcement and race message IDs per channel so it can edit the same post instead of posting duplicates.

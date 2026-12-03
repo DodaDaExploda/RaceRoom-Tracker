@@ -62,6 +62,15 @@ Databases upgraded to race-result support need the race migration once. Apply it
 npm run db:migrate:races:remote
 ```
 
+Databases upgraded to incident points and release announcements need these migrations once. Apply them before deploying the Worker that reads the new columns and table:
+
+```powershell
+npm run db:migrate:incidents:remote
+npm run db:migrate:releases:remote
+```
+
+The remote migration commands use `wrangler.local.toml`, so the real database ID in that file is the one that gets updated.
+
 If you are enabling the leaderboard-only rule on an existing database, back up D1 and then rebuild PBs from leaderboard laps only. Old rows have no game mode and are excluded:
 
 ```powershell
@@ -85,6 +94,8 @@ npm run deploy
 ```
 
 You will get a URL like `https://simhub-laptimer-bot.<account>.workers.dev`.
+
+After a successful deploy, `npm run deploy` asks the Worker to announce the plugin release described in `bot/release-notes.json`. The announcement is posted once per version to the configured announcement channels, falling back to the race channels when a server has none. It uses `DISCORD_BOT_TOKEN` from the environment or from `bot/.dev.vars`; if neither is available, the deploy still succeeds and the announcement is skipped. Bump `release-notes.json` and the plugin's `AssemblyInfo.cs` together, and publish the matching plugin build before deploying.
 
 ## 3. Configure Discord interactions
 
@@ -137,7 +148,19 @@ Race results go to the announcement channels by default. Use `/racechannels add 
 | `/racechannels remove <#channel>` | Remove a race result channel (admin only) |
 | `/racechannels list` | Show race channels and the announcement fallback |
 
-Each connected member's plugin uploads only its own result. The bot correlates uploads by game mode, track/layout, lap count, and race start time (within ten minutes), then edits one message per channel as more results arrive. Only RaceRoom community (`GameMode=5`) and ranked (`GameMode=6`) Race sessions are accepted. Race embeds show start position, finish position, best race lap, and total race time only when every lap was observed.
+Each connected member's plugin uploads only its own result. The bot correlates uploads by game mode, track/layout, lap count, and race start time (within ten minutes), then edits one message per channel as more results arrive. Only RaceRoom community (`GameMode=5`) and ranked (`GameMode=6`) Race sessions are accepted. Race embeds show start position, finish position, the member's incident points and the server limit, best race lap, and total race time only when every lap was observed. Finish status is shown for DQ, DNF, DNQ, and DNS; a normal finish and an unknown legacy value are omitted.
+
+If stored race data is corrected manually, rebuild the messages with the bot-token-protected admin endpoint:
+
+```powershell
+Invoke-RestMethod -Method Post `
+  -Uri "https://simhub-laptimer-bot.<account>.workers.dev/admin/races/rerender" `
+  -Headers @{ Authorization = "Bearer $env:DISCORD_BOT_TOKEN" } `
+  -ContentType "application/json" `
+  -Body '{"raceIds":[1,2,3]}'
+```
+
+The same token protects `/admin/plugin-release`, which is normally called by `npm run deploy`.
 
 ## 6. User commands
 

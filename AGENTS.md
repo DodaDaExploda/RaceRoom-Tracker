@@ -36,6 +36,8 @@ the resulting executable. Run the bot checks after every bot change.
   every slash command, so never deploy the tracked `wrangler.toml`.
 - `GET /health` reports `discordPublicKeyConfigured` and
   `discordBotTokenConfigured`.
+- Remote D1 commands use `--config wrangler.local.toml`. Bot-token-protected
+  admin endpoints are `/admin/races/rerender` and `/admin/plugin-release`.
 
 ## Context hygiene
 
@@ -59,11 +61,22 @@ tasks. In this repository:
   observed; lap-based races also require the full advertised distance.
 - Race correlation currently uses game mode, track/layout, lap count, and start
   time (within ten minutes).
+- Finish status uses the RaceRoom enum: `1` Finished, `2` DNF, `3` DNQ, `4`
+  DNS, `5` DQ. Only Finished emits immediately; other terminal statuses wait
+  for the final classification after checkered.
+- Start position is the last grid slot before the local car starts moving; it
+  must not follow live position changes after the start.
+- Incident points are stored only for the local car; RaceRoom does not expose
+  rival incident counts.
+- Plugin release notes live in `bot/release-notes.json`. `npm run deploy`
+  announces the bundled version once after a successful deploy.
 
 ## Current snapshot (update or remove when stale)
 
-- Plugin `v1.1.1` is released. The bot fix for Discord signature configuration
-  is deployed (`c62d6d4`).
+- Plugin `v1.1.2` is released with corrected finish statuses, local incident
+  points, final-grid start-position capture, and a version label in settings.
+- The bot stores incident points, waits for the final DQ/DNF classification,
+  and announces plugin releases from `bot/release-notes.json`.
 - Pending: race-split isolation variant B. Capture the field fingerprint at
   green and at finish, store both, and match when either side agrees. Requires
   a plugin release, a nullable `start_field_fingerprint` column migration, bot
