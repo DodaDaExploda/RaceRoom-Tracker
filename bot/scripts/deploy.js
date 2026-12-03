@@ -9,9 +9,8 @@
  * every Discord interaction fail signature verification (and deletes any
  * same-named secret). See bot/README.md.
  *
- * After a successful deploy, ask the new Worker to announce the bundled plugin
- * release notes once. The announcement is skipped when no bot token is
- * available or when this version was already announced.
+ * Plugin release announcements are no longer posted automatically. Admins use
+ * `/post-release` to announce a bundled release when ready.
  */
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -77,31 +76,6 @@ function postJson(urlString, token) {
   });
 }
 
-async function announcePluginRelease(workerUrl, token) {
-  if (!workerUrl) {
-    console.warn('Plugin release announcement skipped: could not read the deployed Worker URL.');
-    return;
-  }
-  if (!token) {
-    console.warn(
-      'Plugin release announcement skipped: no DISCORD_BOT_TOKEN in the environment or bot/.dev.vars.',
-    );
-    return;
-  }
-
-  const endpoint = `${workerUrl.replace(/\/$/, '')}/admin/plugin-release`;
-  try {
-    const { status, text } = await postJson(endpoint, token);
-    if (status < 200 || status >= 300) {
-      console.warn(`Plugin release announcement failed: ${status} ${text}`);
-      return;
-    }
-    console.log(`Plugin release announcement: ${text}`);
-  } catch (error) {
-    console.warn(`Plugin release announcement failed: ${error.message}`);
-  }
-}
-
 async function main() {
   if (!fs.existsSync(localConfig)) {
     fail('bot/wrangler.local.toml is missing.');
@@ -130,10 +104,6 @@ async function main() {
   if (result.status !== 0) {
     process.exit(result.status === null ? 1 : result.status);
   }
-
-  const workerUrl = /https:\/\/[^\s]+\.workers\.dev/.exec(output)?.[0];
-  const token = process.env.DISCORD_BOT_TOKEN?.trim() || readDevVarsToken();
-  await announcePluginRelease(workerUrl, token);
 
   process.exit(0);
 }

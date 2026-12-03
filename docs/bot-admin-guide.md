@@ -12,7 +12,7 @@ The bot is a free Cloudflare Worker using D1. It does not need a VM or an always
 4. Invite the bot to your server with the generated URL.
 5. Copy the application ID and public key.
 
-Admins who run `/channels`, `/racechannels`, `/releasechannels`, or `/settings` need Discord's **Manage Server** permission.
+Admins who run `/channels`, `/racechannels`, `/releasechannels`, `/settings`, or `/post-release` need Discord's **Manage Server** permission.
 
 ## 2. Cloudflare setup
 
@@ -96,7 +96,7 @@ npm run deploy
 
 You will get a URL like `https://simhub-laptimer-bot.<account>.workers.dev`.
 
-After a successful deploy, `npm run deploy` asks the Worker to announce the plugin release described in `bot/release-notes.json`. The announcement is posted once per version to the configured plugin update channels, falling back to the announcement channels when a server has none. It uses `DISCORD_BOT_TOKEN` from the environment or from `bot/.dev.vars`; if neither is available, the deploy still succeeds and the announcement is skipped. Bump `release-notes.json` and the plugin's `AssemblyInfo.cs` together, and publish the matching plugin build before deploying.
+After a successful deploy, the Worker URL is ready. Plugin release announcements are not posted automatically. Admins post them manually with `/post-release` in Discord (or the bot-token-protected `POST /admin/plugin-release` endpoint). The bundled version in `bot/release-notes.json` can be posted at will, including re-posting the same version after changing release channels. Announcements go to configured plugin update channels, falling back to announcement channels when a server has none. Bump `release-notes.json` and the plugin's `AssemblyInfo.cs` together, and publish the matching plugin build before deploying.
 
 ## 3. Configure Discord interactions
 
@@ -158,6 +158,22 @@ Plugin update announcements go to the announcement channels by default. Use `/re
 | `/releasechannels add <#channel>` | Add a plugin update channel (admin only) |
 | `/releasechannels remove <#channel>` | Remove a plugin update channel (admin only) |
 | `/releasechannels list` | Show plugin update channels and the announcement fallback |
+
+### Posting a plugin release
+
+Run `/post-release` to announce the bundled plugin version to every server that has a plugin update or announcement channel configured. Admins can run it at any time, including re-posting the same bundled version after changing release channels.
+
+| Command | Purpose |
+| --- | --- |
+| `/post-release` | Announce the bundled plugin release (admin only) |
+
+The same action is available as a bot-token-protected HTTP endpoint:
+
+```powershell
+Invoke-RestMethod -Method Post `
+  -Uri "https://simhub-laptimer-bot.<account>.workers.dev/admin/plugin-release" `
+  -Headers @{ Authorization = "Bearer $env:DISCORD_BOT_TOKEN" }
+```
 
 Each connected member's plugin uploads only its own result. The bot correlates uploads by game mode, track/layout, lap count, and race start time (within ten minutes), then edits one message per channel as more results arrive. Only RaceRoom community (`GameMode=5`) and ranked (`GameMode=6`) Race sessions are accepted. Race embeds show start position, finish position, the member's incident points and the server limit, best race lap, and total race time only when every lap was observed. Finish status is shown for DQ, DNF, DNQ, and DNS; a normal finish and an unknown legacy value are omitted.
 

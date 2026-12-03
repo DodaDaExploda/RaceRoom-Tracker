@@ -15,6 +15,7 @@ describe('slash command definitions', () => {
       'pb',
       'leaderboard',
       'mylaps',
+      'post-release',
       'tracks',
       'cars',
       'classes',
@@ -89,5 +90,11 @@ describe('slash command definitions', () => {
       'limit',
     ]);
     expect(mylaps?.options?.[3]?.autocomplete).toBe(true);
+  });
+
+  it('is an admin-only command with no options', () => {
+    const postRelease = commands.find((command) => command.name === 'post-release');
+    expect(postRelease?.default_member_permissions).toBe('32');
+    expect(postRelease?.options).toBeUndefined();
   });
 });

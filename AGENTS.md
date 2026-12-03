@@ -32,35 +32,70 @@ the resulting executable. Run the bot checks after every bot change.
   `REPLACE_WITH`.
 - `DISCORD_BOT_TOKEN` is a Cloudflare secret. `bot/.dev.vars` is local only.
 - Deploying a plaintext var with the same name as a secret deletes the secret.
-  This previously replaced the Discord public key with a placeholder and broke
-  every slash command, so never deploy the tracked `wrangler.toml`.
+  Never deploy the tracked `wrangler.toml`.
 - `GET /health` reports `discordPublicKeyConfigured` and
   `discordBotTokenConfigured`.
-- Remote D1 commands use `--config wrangler.local.toml`. Bot-token-protected
-  admin endpoints are `/admin/races/rerender` and `/admin/plugin-release`.
+- Remote D1 commands use `--config wrangler.local.toml`.
+- Bot-token-protected admin HTTP endpoints: `POST /admin/races/rerender`,
+  `POST /admin/plugin-release`.
 
 ## Context hygiene
-
-Large tool outputs are the main cause of repeated compaction and restarted
-tasks. In this repository:
 
 - Do not read `node_modules/`, `bin/`, `obj/`, `.build/`, `.wrangler/`,
   `.git/`, or `dist/*.dll` / `dist/*.pdb`.
 - Prefer targeted `grep` and small `read` ranges over whole-file dumps.
-- Do not paste entire command output. Redirect long-running output (for example
+- Do not paste large command output. Redirect long-running output (for example
   `wrangler tail`) to a file and read only the last lines.
-- Use a database query, a focused test, or a single endpoint check instead of
-  re-reading large source files.
+- Use a focused test, query, or endpoint check instead of re-reading large files.
 - Start a new session when switching between plugin, bot, and docs work.
 
-## Durable decisions
+## Product scope and durable decisions
 
-- Race results are RaceRoom only (`GameMode=5` or `6`, `SessionType=Race`).
+### Multi-server isolation
+
+- One bot instance can serve multiple Discord guilds. Guild data is isolated:
+  channels, settings, users, consents, laps, PBs, races, and announcement
+  tracking are scoped by `guild_id`.
+- One plugin install can hold multiple named tokens for the same Worker URL.
+  Each valid lap/race upload is sent once per configured token.
+
+### PB tracking (working)
+
+- RaceRoom only. PB uploads come from `POST /api/laps` and are accepted only
+  from RaceRoom **Leaderboard Challenge** sessions (`GameMode=1`). Other modes
+  (including test drive, track day, AI, multiplayer/ranked race) are ignored
+  for PB uploads.
+- Plugin sends one lap upload per valid completed lap per linked token.
+- Worker authenticates by SHA-256 hashed bearer token, dedupes by `lapId`,
+  computes PB by **Discord user + track/layout + car**, stores the lap, and
+  posts/edits PB embeds in configured announcement channels.
+- Ties are not PBs. A first recorded lap is a PB with no previous best.
+- PB embeds are rich embeds only; no screenshots/files/replay uploads.
+- `/channels add/remove/list` configure PB announcement channels. If none are
+  configured, PBs are stored silently.
+- `/settings edit <on|off>` and `/settings window <0-20>` control PB message
+  editing. Editing is tracked per channel, Discord user, and track/layout/car
+  combo. Edits do not increment the window; a deleted tracked message causes a
+  new post.
+- User commands: `/connect` issues a one-time consent/link token; `/disconnect`
+  revokes future uploads but keeps history; `/forgetme` revokes and deletes the
+  user's stored link, laps, PBs, race results, consent records, and announcement
+  tracking for that guild, and re-renders/removes affected race posts.
+- Lookup commands: `/pb`, `/leaderboard`, `/mylaps`, `/tracks`, `/cars`,
+  `/classes`. PB/leaderboard output shows names; internal IDs remain for
+  dedupe/PB keys/edit tracking.
+
+### Race tracking (working)
+
+- Race results are RaceRoom only, from community (`GameMode=5`) and ranked
+  (`GameMode=6`) **Race** sessions. Each connected member's plugin uploads its
+  own result to `POST /api/races`.
+- Race correlation currently uses game mode, track/layout, lap count, and start
+  time (within ten minutes). The first upload creates the race post; later
+  uploads upsert that member's result and edit the same message.
 - Race reports are embeds only. There is intentionally no `/races` command.
 - Total race time is omitted unless the driver finished and every lap was
   observed; lap-based races also require the full advertised distance.
-- Race correlation currently uses game mode, track/layout, lap count, and start
-  time (within ten minutes).
 - Finish status uses the RaceRoom enum: `1` Finished, `2` DNF, `3` DNQ, `4`
   DNS, `5` DQ. Only Finished emits immediately; other terminal statuses wait
   for the final classification after checkered.
@@ -68,17 +103,31 @@ tasks. In this repository:
   must not follow live position changes after the start.
 - Incident points are stored only for the local car; RaceRoom does not expose
   rival incident counts.
-- Plugin release notes live in `bot/release-notes.json`. `npm run deploy`
-  announces the bundled version once after a successful deploy. Announcements
-  use `/releasechannels` when configured, otherwise the PB announcement
-  channels; they never use the race channels.
+- Race channels: `/racechannels add/remove/list`. If configured, races go only
+  to race channels; otherwise they fall back to PB announcement channels.
+
+### Plugin release announcements (working)
+
+- Plugin release notes live in `bot/release-notes.json`. Bump
+  `bot/release-notes.json` and the plugin `AssemblyInfo.cs` together, and
+  publish the matching plugin build before deploying.
+- Release announcements are manual and at-will, not deploy-triggered. Discord
+  admins use `/post-release` (Manage Guild). The bot-token-protected HTTP
+  fallback is `POST /admin/plugin-release`.
+- Admins may post/re-post the same bundled version whenever they choose (for
+  example after changing release channels). Posting creates a new announcement;
+  it is not blocked by prior announcement history.
+- Release channels: `/releasechannels add/remove/list`. If configured, release
+  announcements go only to release channels; otherwise they fall back to PB
+  announcement channels. They never use race channels.
 
 ## Current snapshot (update or remove when stale)
 
-- Plugin `v1.1.2` is released with corrected finish statuses, local incident
-  points, final-grid start-position capture, and a version label in settings.
-- The bot stores incident points, waits for the final DQ/DNF classification,
-  and announces plugin releases from `bot/release-notes.json`.
+- Stable: plugin v1.1.2 released; PB tracking and race reporting are working;
+  release-channel routing exists.
+- In progress on working tree: manual at-will `/post-release` flow and aligned
+  `/admin/plugin-release` behavior; docs/AGENTS reconciled. Verify with bot
+  checks, register commands, commit, and deploy before considering complete.
 - Pending: race-split isolation variant B. Capture the field fingerprint at
   green and at finish, store both, and match when either side agrees. Requires
   a plugin release, a nullable `start_field_fingerprint` column migration, bot

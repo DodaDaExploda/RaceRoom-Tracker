@@ -272,6 +272,12 @@ export const commands: CommandDefinition[] = [
     ],
   },
   {
+    name: 'post-release',
+    description: 'Announce the bundled plugin release to configured channels',
+    default_member_permissions: '32',
+    dm_permission: false,
+  },
+  {
     name: 'tracks',
     description: 'List known RaceRoom tracks and layouts',
     dm_permission: false,

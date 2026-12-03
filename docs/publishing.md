@@ -48,4 +48,4 @@ npm run db:migrate:release-channels:remote
 npm run deploy
 ```
 
-`npm run deploy` announces the version from `release-notes.json` once per version, in the plugin update channels (or announcement channels when no plugin update channel is configured). It needs `DISCORD_BOT_TOKEN` in the environment or in the untracked `bot/.dev.vars`. If the announcement is skipped, fix the token/channel configuration and call `POST /admin/plugin-release` manually with the bot token; the deploy can be rerun, but the release is only marked as announced after at least one post succeeds.
+`npm run deploy` does not post plugin release announcements automatically. After a successful deploy, an admin can post the bundled version from `release-notes.json` at will with `/post-release` in Discord, or with the bot-token-protected `POST /admin/plugin-release` endpoint. Announcements go to plugin update channels when configured, otherwise announcement channels. Admins may re-post the same version if needed (for example after changing release channels).

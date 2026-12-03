@@ -27,10 +27,12 @@ import {
   upsertConnectedUser,
   upsertGuild,
 } from './db';
-import { cleanupRacesAfterForget } from './discord';
+import { announcePluginRelease, cleanupRacesAfterForget } from './discord';
 import type { CarClassRow, CarRow, LeaderboardRow, TrackRow } from './db';
+import { markPluginReleaseAnnounced } from './db';
 import { requireEnvValue } from './env';
 import { jsonResponse } from './http';
+import { PLUGIN_RELEASE } from './pluginRelease';
 import type { LookupCandidate, LookupResolution } from './lookup';
 import { formatLookupMatches, resolveLookup, suggestLookup } from './lookup';
 import { formatDiscordTimestamp, formatLapTime } from './pb';
@@ -482,6 +484,8 @@ async function dispatchCommand(
       return handleCars(interaction, env);
     case 'classes':
       return handleClasses(interaction, env);
+    case 'post-release':
+      return handlePostRelease(interaction, env);
     default:
       return interactionMessage('Unknown command.', true);
   }
@@ -923,4 +927,21 @@ async function handleClasses(interaction: Interaction, env: Env): Promise<Respon
   if (rows.length === 0) return interactionMessage('No car classes have been uploaded yet.', true);
   const lines = rows.map((row) => firstReadable('Unknown class', row.name));
   return interactionMessage(`Known car classes:\n\`\`\`\n${lines.join('\n')}\n\`\`\``);
+}
+
+export async function handlePostRelease(interaction: Interaction, env: Env): Promise<Response> {
+  const result = await announcePluginRelease(env, PLUGIN_RELEASE);
+  if (result.posted > 0) {
+    await markPluginReleaseAnnounced(env.DB, PLUGIN_RELEASE.version, new Date().toISOString());
+  }
+
+  const summary =
+    result.posted > 0
+      ? `Posted v${PLUGIN_RELEASE.version} to **${result.posted}** guild(s)${result.skippedGuilds > 0 ? `, ${result.skippedGuilds} skipped` : ''}.`
+      : `No guilds had plugin update or announcement channels configured for v${PLUGIN_RELEASE.version}.`;
+
+  return interactionMessage(
+    result.posted > 0 ? `✅ ${summary}` : `⚠️ ${summary}`,
+    true,
+  );
 }

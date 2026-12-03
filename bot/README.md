@@ -113,7 +113,7 @@ npm run dev
 npm run deploy
 ```
 
-`npm run deploy` uses the untracked `wrangler.local.toml` and, after a successful deploy, calls the new Worker to announce the plugin release bundled in `release-notes.json`. The announcement is posted once per version to the configured plugin update channels, falling back to the announcement channels. It reads `DISCORD_BOT_TOKEN` from the environment or `.dev.vars`; without a token the deploy still succeeds and the announcement is skipped. Bump `release-notes.json` and the plugin's `AssemblyInfo.cs` together, and publish the matching plugin build before deploying.
+`npm run deploy` uses the untracked `wrangler.local.toml`. Plugin release announcements are not posted automatically. After deploying, an admin can post the bundled release with `/post-release` in Discord, or via `POST /admin/plugin-release` with the Discord bot token. Admins may post the same bundled version again at will (for example after changing release channels). Bump `release-notes.json` and the plugin's `AssemblyInfo.cs` together, and publish the matching plugin build before deploying.
 
 Point the Discord application's **Interactions Endpoint URL** at:
 
@@ -128,7 +128,7 @@ Useful endpoints:
 - `POST /api/laps` → plugin lap uploads with `Authorization: Bearer <one-time-token>`
 - `POST /api/races` → plugin race-result uploads with the same bearer token
 - `POST /admin/races/rerender` → rebuild stored race messages; requires the Discord bot token
-- `POST /admin/plugin-release` → announce the bundled plugin release once; requires the Discord bot token
+- `POST /admin/plugin-release` → announce/re-post the bundled plugin release at will; requires the Discord bot token
 
 ## Plugin flow
 

@@ -187,7 +187,7 @@ describe('handlePluginRelease', () => {
     expect(db.releases.size).toBe(0);
   });
 
-  it('announces a version once and skips it on the next deploy', async () => {
+  it('announces the bundled version at-will, even if already announced', async () => {
     const db = new FakeDb();
     const calls: string[] = [];
     vi.stubGlobal('fetch', async (input: unknown, init?: { method?: string }) => {
@@ -205,9 +205,12 @@ describe('handlePluginRelease', () => {
     expect(calls[0]).toContain('/channels/channel-1/messages');
 
     const second = await handlePluginRelease(makeRequest('token'), makeEnv(db));
-    const secondBody = (await second.json()) as { skipped: boolean };
-    expect(secondBody.skipped).toBe(true);
-    expect(calls).toHaveLength(1);
+    const secondBody = (await second.json()) as { posted: number; skipped: boolean };
+    expect(second.status).toBe(200);
+    expect(secondBody.posted).toBe(1);
+    expect(secondBody.skipped).toBe(false);
+    expect(db.releases.has(PLUGIN_RELEASE.version)).toBe(true);
+    expect(calls).toHaveLength(2);
   });
 
   it('does not mark the release when no channel accepted the post', async () => {

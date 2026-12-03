@@ -1,4 +1,4 @@
-import { hasAnnouncedPluginRelease, markPluginReleaseAnnounced } from './db';
+import { markPluginReleaseAnnounced } from './db';
 import { announcePluginRelease, refreshRacePosts } from './discord';
 import { errorResponse, jsonResponse } from './http';
 import { PLUGIN_RELEASE, isValidPluginRelease } from './pluginRelease';
@@ -69,9 +69,9 @@ export async function handleRerenderRaces(request: Request, env: Env): Promise<R
 /**
  * POST /admin/plugin-release
  *
- * Announces the plugin release bundled with this Worker, once per version.
- * Called by `npm run deploy` after a successful Worker deploy. Also protected
- * by the Discord bot token so it cannot be triggered by a random caller.
+ * Announces the plugin release bundled with this Worker. Manual and at-will:
+ * admins may post the same bundled version again (for example after changing
+ * release channels). Protected by the Discord bot token.
  */
 export async function handlePluginRelease(request: Request, env: Env): Promise<Response> {
   if (!isAuthorized(request, env)) {
@@ -80,15 +80,6 @@ export async function handlePluginRelease(request: Request, env: Env): Promise<R
 
   if (!isValidPluginRelease(PLUGIN_RELEASE)) {
     return errorResponse('Bundled plugin release notes are invalid', 500);
-  }
-
-  if (await hasAnnouncedPluginRelease(env.DB, PLUGIN_RELEASE.version)) {
-    return jsonResponse({
-      ok: true,
-      version: PLUGIN_RELEASE.version,
-      skipped: true,
-      reason: 'already announced',
-    });
   }
 
   const result = await announcePluginRelease(env, PLUGIN_RELEASE);
