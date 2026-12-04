@@ -36,6 +36,7 @@ namespace RaceRoomTracker.Plugin.Tests
             TestNamePayload();
             TestRacePayloadJson();
             TestRaceTrackerCapturesFullRace();
+            TestRaceTrackerKeepsStartFingerprintWhenFieldChanges();
             TestRaceTrackerOmitsTotalWhenJoinedLate();
             TestRaceTrackerReportsTimeBasedTotal();
             TestRaceTrackerReportsDnf();
@@ -177,13 +178,18 @@ namespace RaceRoomTracker.Plugin.Tests
             Check(json.Contains("\"totalTimeMs\":93000"), "race payload has total time");
             Check(json.Contains("\"incidentPoints\":4"), "race payload has incident points");
             Check(json.Contains("\"maxIncidentPoints\":10"), "race payload has incident limit");
+            Check(json.Contains("\"fieldFingerprint\":\"" + new string('a', 64) + "\""), "race payload has finish fingerprint");
+            Check(json.Contains("\"startFieldFingerprint\":\"" + new string('b', 64) + "\""), "race payload has start fingerprint");
             Check(json.Contains("\"driver\":{"), "race payload nests the driver result");
 
             var noTotal = MakeRacePayload();
             noTotal.driver.totalTimeMs = null;
             noTotal.driver.incidentPoints = null;
-            Check(noTotal.ToJson().Contains("\"totalTimeMs\":null"), "missing total time is null");
-            Check(noTotal.ToJson().Contains("\"incidentPoints\":null"), "missing incidents are null");
+            noTotal.startFieldFingerprint = null;
+            string noTotalJson = noTotal.ToJson();
+            Check(noTotalJson.Contains("\"totalTimeMs\":null"), "missing total time is null");
+            Check(noTotalJson.Contains("\"incidentPoints\":null"), "missing incidents are null");
+            Check(noTotalJson.Contains("\"startFieldFingerprint\":null"), "missing start fingerprint is null");
         }
 
         private static void TestRaceTrackerCapturesFullRace()
@@ -211,7 +217,32 @@ namespace RaceRoomTracker.Plugin.Tests
             Check(payload.sessionLaps == 3, "race distance is included");
             Check(payload.participantCount == 2, "human field size is included");
             Check(payload.fieldFingerprint.Length == 64, "field fingerprint is a sha-256 hex string");
+            Check(payload.startFieldFingerprint != null && payload.startFieldFingerprint.Length == 64, "start field fingerprint is a sha-256 hex string");
+            Check(payload.startFieldFingerprint == payload.fieldFingerprint, "stable field keeps start and finish fingerprints equal");
             Check(payload.startedAt == "2026-11-30T18:00:00.000Z", "green time is the start time");
+        }
+
+        private static void TestRaceTrackerKeepsStartFingerprintWhenFieldChanges()
+        {
+            var tracker = new RaceSessionTracker();
+            DateTime now = new DateTime(2026, 11, 30, 18, 30, 0, DateTimeKind.Utc);
+
+            RaceSessionSample green = RaceSample(5, 0, 4, 0, 0, 30000);
+            RaceResultPayload payload = ObserveRace(tracker, ref now, green);
+            Check(payload == null, "field-change race does not emit at green");
+
+            ObserveRace(tracker, ref now, RaceSample(5, 1, 3, 0, 30000, 30000));
+            ObserveRace(tracker, ref now, RaceSample(5, 2, 2, 0, 31000, 30000));
+
+            RaceSessionSample finish = RaceSample(6, 3, 2, 1, 32000, 30000);
+            finish.Drivers.RemoveAll(d => d.UserId != 101);
+            payload = ObserveRace(tracker, ref now, finish);
+
+            Check(payload != null, "field-change race emits at finish");
+            if (payload == null) return;
+            Check(payload.startFieldFingerprint != null, "start fingerprint captured at green");
+            Check(payload.fieldFingerprint != null, "finish fingerprint captured at emit");
+            Check(payload.startFieldFingerprint != payload.fieldFingerprint, "disconnect changes finish fingerprint but keeps start fingerprint");
         }
 
         private static void TestRaceTrackerOmitsTotalWhenJoinedLate()
@@ -228,6 +259,8 @@ namespace RaceRoomTracker.Plugin.Tests
             Check(payload != null, "late join still reports the result");
             if (payload == null) return;
             Check(payload.driver.startPosition == null, "start position is unknown when joined late");
+            Check(payload.startFieldFingerprint == null, "start fingerprint is unknown when joined late");
+            Check(payload.fieldFingerprint.Length == 64, "finish fingerprint is still reported when joined late");
             Check(payload.driver.totalTimeMs == null, "total time is omitted without every lap");
             Check(payload.driver.bestLapMs == 31000, "best lap is still reported");
         }
@@ -605,6 +638,7 @@ namespace RaceRoomTracker.Plugin.Tests
                 startedAt = "2026-11-30T18:00:00.000Z",
                 finishedAt = "2026-11-30T18:24:12.000Z",
                 fieldFingerprint = new string('a', 64),
+                startFieldFingerprint = new string('b', 64),
                 participantCount = 2,
                 driver = new RaceDriverResult
                 {

@@ -130,7 +130,10 @@ the resulting executable. Run the bot checks after every bot change.
   post/re-post the bundled `bot/release-notes.json` version; deploy does not
   auto-announce. Code/docs/tests are committed, global commands registered, and
   Worker deployed.
-- Pending: race-split isolation variant B. Capture the field fingerprint at
-  green and at finish, store both, and match when either side agrees. Requires
-  a plugin release, a nullable `start_field_fingerprint` column migration, bot
-  validation, and tests. Validate the current race reporting before starting.
+- In progress: v1.2.0 split-aware race correlation (Variant B) implemented in
+  code. Plugin captures green-start and finish field fingerprints; bot stores
+  `start_field_fingerprint` (migration `007_race_start_fingerprint.sql`),
+  classifies matches as both/one/split/inconclusive, merges on either-side match,
+  keeps confirmed splits as separate race records, and falls back safely for
+  missing evidence. Needs D1 migration, bot deploy, plugin release, and live
+  validation.

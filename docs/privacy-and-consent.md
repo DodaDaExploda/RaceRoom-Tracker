@@ -30,7 +30,7 @@ For each valid lap:
 For each race result:
 
 - Game mode, track ID/layout ID and names, lap count, race start/finish timestamps
-- A field fingerprint (hash of the sorted human RaceRoom user IDs) used only to correlate uploads
+- Start and finish field fingerprints (hashes of sorted human RaceRoom user IDs) used only to correlate uploads and distinguish same-race field changes from separate splits
 - The member's own RaceRoom user ID, player name, car number, car/class IDs
 - Grid position, finish position, finish status, completed laps
 - The member's own incident points and the server incident limit, when RaceRoom reports them

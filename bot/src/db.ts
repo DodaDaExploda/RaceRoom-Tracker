@@ -1,4 +1,5 @@
 import { normalizeGuildSettings } from './announcements';
+import { classifyRaceFingerprintMatch } from './race-correlation';
 import type {
   AnnouncementPostData,
   GuildSettings,
@@ -79,6 +80,7 @@ export interface RaceRow {
   started_at: string;
   finished_at: string | null;
   field_fingerprint: string | null;
+  start_field_fingerprint: string | null;
   participant_count: number;
 }
 
@@ -704,11 +706,14 @@ export async function updateUserAfterUpload(
 
 const RACE_MATCH_WINDOW_MS = 10 * 60 * 1000;
 
+
+
 /**
  * Find the race an upload belongs to. RaceRoom does not expose a shared race
  * identifier, so uploads are correlated by game mode, track/layout, lap count,
- * and a start time within ten minutes. When several races qualify, an identical
- * field fingerprint wins, then the closest start time.
+ * and a start time within ten minutes. Start/finish field fingerprints confirm
+ * same-race or split when comparable; missing fingerprints fall back to the old
+ * closest-start behavior.
  */
 export async function findRaceForUpload(
   db: D1Database,
@@ -720,17 +725,13 @@ export async function findRaceForUpload(
   const lower = new Date(anchor - RACE_MATCH_WINDOW_MS).toISOString();
   const upper = new Date(anchor + RACE_MATCH_WINDOW_MS).toISOString();
 
-  return first<RaceRow>(
+  const candidates = await all<RaceRow>(
     db
       .prepare(
         `SELECT * FROM races
          WHERE guild_id = ? AND game_mode = ? AND track_id = ? AND layout_id = ?
            AND session_laps = ? AND started_at >= ? AND started_at <= ?
-         ORDER BY
-           CASE WHEN field_fingerprint = ? THEN 0 ELSE 1 END ASC,
-           ABS(julianday(started_at) - julianday(?)) ASC,
-           id ASC
-         LIMIT 1`,
+         ORDER BY ABS(julianday(started_at) - julianday(?)) ASC, id ASC`,
       )
       .bind(
         guildId,
@@ -740,10 +741,44 @@ export async function findRaceForUpload(
         payload.sessionLaps,
         lower,
         upper,
-        payload.fieldFingerprint,
         payload.startedAt,
       ),
   );
+
+  if (candidates.length === 0) return null;
+
+  let bestBoth: RaceRow | null = null;
+  let bestOne: RaceRow | null = null;
+  let bestInconclusive: RaceRow | null = null;
+
+  for (const candidate of candidates) {
+    const match = classifyRaceFingerprintMatch(
+      payload.startFieldFingerprint,
+      payload.fieldFingerprint,
+      candidate.start_field_fingerprint,
+      candidate.field_fingerprint,
+    );
+
+    if (match === 'both') {
+      if (!bestBoth) bestBoth = candidate;
+      continue;
+    }
+    if (match === 'one') {
+      if (!bestOne) bestOne = candidate;
+      continue;
+    }
+    if (match === 'inconclusive') {
+      if (!bestInconclusive) bestInconclusive = candidate;
+    }
+    // 'split' candidates are never selected.
+  }
+
+  if (bestBoth) return bestBoth;
+  if (bestOne) return bestOne;
+  if (bestInconclusive) return bestInconclusive;
+
+  // All candidates were confirmed splits.
+  return null;
 }
 
 export async function insertRace(
@@ -757,9 +792,9 @@ export async function insertRace(
       .prepare(
         `INSERT INTO races (
            guild_id, game_mode, track_id, layout_id, track_name, layout_name,
-           session_laps, started_at, finished_at, field_fingerprint, participant_count,
+           session_laps, started_at, finished_at, field_fingerprint, start_field_fingerprint, participant_count,
            created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         guildId,
@@ -772,6 +807,7 @@ export async function insertRace(
         payload.startedAt,
         payload.finishedAt,
         payload.fieldFingerprint,
+        payload.startFieldFingerprint ?? null,
         payload.participantCount,
         now,
         now,
@@ -804,6 +840,8 @@ export async function touchRace(
                WHEN finished_at IS NULL OR finished_at < ? THEN ? ELSE finished_at END,
              field_fingerprint = CASE
                WHEN field_fingerprint IS NULL OR field_fingerprint = '' THEN ? ELSE field_fingerprint END,
+             start_field_fingerprint = CASE
+               WHEN start_field_fingerprint IS NULL OR start_field_fingerprint = '' THEN ? ELSE start_field_fingerprint END,
              participant_count = MAX(participant_count, ?),
              updated_at = ?
          WHERE id = ?`,
@@ -812,6 +850,7 @@ export async function touchRace(
         payload.finishedAt,
         payload.finishedAt,
         payload.fieldFingerprint,
+        payload.startFieldFingerprint ?? null,
         payload.participantCount,
         now,
         raceId,

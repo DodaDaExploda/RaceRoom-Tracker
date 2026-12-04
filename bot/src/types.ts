@@ -61,7 +61,10 @@ export interface RacePayload {
   sessionLaps: number;
   startedAt: string;
   finishedAt: string;
+  /** Finish/end-of-observation field fingerprint. */
   fieldFingerprint: string;
+  /** Green-start field fingerprint; null/missing when unknown (old plugin or late join). */
+  startFieldFingerprint?: string | null;
   participantCount: number;
   driver: RaceDriverPayload;
 }

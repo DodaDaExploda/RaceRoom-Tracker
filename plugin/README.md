@@ -77,7 +77,8 @@ Unknown numeric IDs are `0`; an unknown RaceRoom user ID is serialized as `0`.
   "sessionLaps": 12,
   "startedAt": "2026-11-30T18:00:00.000Z",
   "finishedAt": "2026-11-30T18:24:12.000Z",
-  "fieldFingerprint": "sha-256 hex of sorted human RaceRoom user IDs",
+  "fieldFingerprint": "sha-256 hex of sorted human RaceRoom user IDs at finish/end observation",
+  "startFieldFingerprint": "sha-256 hex of sorted human RaceRoom user IDs at green start, or null",
   "participantCount": 18,
   "driver": {
     "raceRoomUserId": 123456,
@@ -95,6 +96,4 @@ Unknown numeric IDs are `0`; an unknown RaceRoom user ID is serialized as `0`.
 }
 ```
 
-`fieldFingerprint` is stored only by the bot and used to correlate simultaneous
-uploads. It is not shown in Discord. `totalTimeMs` is `null` when the plugin could
-not observe every lap of a completed race.
+`fieldFingerprint` (finish/end observation) and `startFieldFingerprint` (clean green start, or `null` when unknown) are stored only by the bot and used to correlate simultaneous uploads. They are not shown in Discord. `totalTimeMs` is `null` when the plugin could not observe every lap of a completed race.

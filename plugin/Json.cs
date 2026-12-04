@@ -49,6 +49,11 @@ namespace RaceRoomTracker.Plugin
             return value.HasValue ? Number(value.Value) : "null";
         }
 
+        public static string StringOrNull(string value)
+        {
+            return value == null ? "null" : String(value);
+        }
+
         public static string Bool(bool value)
         {
             return value ? "true" : "false";

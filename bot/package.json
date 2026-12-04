@@ -16,6 +16,7 @@
     "db:migrate:incidents:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/004_incident_points.sql",
     "db:migrate:releases:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/005_plugin_releases.sql",
     "db:migrate:release-channels:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/006_release_channels.sql",
+    "db:migrate:race-fingerprints:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/007_race_start_fingerprint.sql",
     "db:rebuild-pbs:remote": "node ./node_modules/wrangler/bin/wrangler.js d1 execute simhub-laptimer-bot-db --config wrangler.local.toml --remote --file=migrations/rebuild_pbs.sql",
     "register:commands": "node ./node_modules/typescript/bin/tsc -p tsconfig.scripts.json && node .build/scripts/register-commands.js"
   },

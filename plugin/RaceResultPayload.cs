@@ -37,7 +37,10 @@ namespace RaceRoomTracker.Plugin
         public int sessionLaps { get; set; }
         public string startedAt { get; set; }
         public string finishedAt { get; set; }
+        /// <summary>Finish/end-of-observation field fingerprint.</summary>
         public string fieldFingerprint { get; set; }
+        /// <summary>Green-start field fingerprint; null when no clean green start was observed.</summary>
+        public string startFieldFingerprint { get; set; }
         public int participantCount { get; set; }
         public RaceDriverResult driver { get; set; }
 
@@ -64,6 +67,7 @@ namespace RaceRoomTracker.Plugin
             sb.Append(",\"startedAt\":").Append(Json.String(startedAt));
             sb.Append(",\"finishedAt\":").Append(Json.String(finishedAt));
             sb.Append(",\"fieldFingerprint\":").Append(Json.String(fieldFingerprint));
+            sb.Append(",\"startFieldFingerprint\":").Append(Json.StringOrNull(startFieldFingerprint));
             sb.Append(",\"participantCount\":").Append(Json.Number(participantCount));
             sb.Append(",\"driver\":{");
 

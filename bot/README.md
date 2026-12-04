@@ -87,6 +87,12 @@ npm run db:migrate:releases:remote
 npm run db:migrate:release-channels:remote
 ```
 
+Databases upgraded for split-aware race correlation need the start-fingerprint migration once. Apply it before deploying the Worker that serves `/api/races` with Variant B correlation:
+
+```powershell
+npm run db:migrate:race-fingerprints:remote
+```
+
 The remote migration commands use `wrangler.local.toml`, so the real database ID in that file is the one that gets updated.
 
 After enabling leaderboard-only uploads, back up D1 and rebuild PBs from allowed laps only:

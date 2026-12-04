@@ -178,7 +178,7 @@ describe('handlePostRelease', () => {
 
   it('re-posts even when the release has already been announced', async () => {
     const db = new FakeDb();
-    db.releases.add('1.1.2');
+    db.releases.add('1.2.0');
     const fetchMock = vi.fn(async () => ({
       ok: true,
       status: 200,
@@ -194,7 +194,7 @@ describe('handlePostRelease', () => {
     expect(body.data.content).toContain('✅');
     expect(body.data.content).toContain('**1** guild(s)');
     expect(fetchMock).toHaveBeenCalled();
-    expect(db.releases.has('1.1.2')).toBe(true);
+    expect(db.releases.has('1.2.0')).toBe(true);
   });
 
   it('announces the release and marks it announced on success', async () => {
@@ -213,7 +213,7 @@ describe('handlePostRelease', () => {
     expect(body.type).toBe(4);
     expect(body.data.content).toContain('✅');
     expect(body.data.content).toContain('**1** guild(s)');
-    expect(db.releases.has('1.1.2')).toBe(true);
+    expect(db.releases.has('1.2.0')).toBe(true);
     expect(fetchMock).toHaveBeenCalled();
   });
 

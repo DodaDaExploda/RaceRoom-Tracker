@@ -45,6 +45,7 @@ cd bot
 npm run db:migrate:incidents:remote
 npm run db:migrate:releases:remote
 npm run db:migrate:release-channels:remote
+npm run db:migrate:race-fingerprints:remote
 npm run deploy
 ```
 

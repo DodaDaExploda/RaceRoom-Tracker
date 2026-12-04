@@ -107,6 +107,7 @@ namespace RaceRoomTracker.Plugin
         private bool _localStartComplete;
         private int? _finishPosition;
         private string _finishStatus;
+        private string _startFieldFingerprint;
 
         private bool _allLapsObserved;
         private int _lastCompletedLaps = -1;
@@ -226,6 +227,7 @@ namespace RaceRoomTracker.Plugin
             _localStartComplete = false;
             _finishPosition = null;
             _finishStatus = null;
+            _startFieldFingerprint = null;
             _allLapsObserved = false;
             _lastCompletedLaps = -1;
             _lapTimes.Clear();
@@ -260,12 +262,14 @@ namespace RaceRoomTracker.Plugin
             {
                 // Prefer the grid slot tracked while the field was still forming.
                 _startPosition = _gridPosition ?? LocalPlace(sample);
+                _startFieldFingerprint = Fingerprint(sample.Drivers);
                 _allLapsObserved = true;
             }
             else
             {
                 // Joined after the start, or the first frame was already checkered.
                 _startPosition = null;
+                _startFieldFingerprint = null;
                 _allLapsObserved = false;
             }
 
@@ -408,6 +412,7 @@ namespace RaceRoomTracker.Plugin
                 startedAt = FormatUtc(_startedAtUtc ?? nowUtc),
                 finishedAt = FormatUtc(_finishedAtUtc ?? nowUtc),
                 fieldFingerprint = Fingerprint(sample.Drivers),
+                startFieldFingerprint = _startFieldFingerprint,
                 participantCount = CountHumans(sample.Drivers),
                 driver = new RaceDriverResult
                 {

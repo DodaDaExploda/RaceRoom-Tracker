@@ -92,6 +92,17 @@ export function isValidRacePayload(value: unknown): value is RacePayload {
     return false;
   }
 
+  const startFieldFingerprint = value.startFieldFingerprint;
+  if (
+    startFieldFingerprint !== undefined &&
+    startFieldFingerprint !== null &&
+    (typeof startFieldFingerprint !== 'string' ||
+      startFieldFingerprint.length === 0 ||
+      startFieldFingerprint.length > 128)
+  ) {
+    return false;
+  }
+
   if (!isTimestamp(value.startedAt) || !isTimestamp(value.finishedAt)) return false;
 
   if (

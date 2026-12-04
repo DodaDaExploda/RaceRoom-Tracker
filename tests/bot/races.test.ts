@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildRaceEmbed } from '../../bot/src/embed';
+import { classifyRaceFingerprintMatch } from '../../bot/src/race-correlation';
 import { isValidRacePayload } from '../../bot/src/races';
 import type { RaceEmbedData, RacePayload } from '../../bot/src/types';
 
@@ -13,6 +14,7 @@ const validPayload: RacePayload = {
   startedAt: '2026-11-30T18:00:00.000Z',
   finishedAt: '2026-11-30T18:24:12.000Z',
   fieldFingerprint: 'a'.repeat(64),
+  startFieldFingerprint: 'b'.repeat(64),
   participantCount: 12,
   driver: {
     raceRoomUserId: 789,
@@ -35,6 +37,12 @@ describe('isValidRacePayload', () => {
   it('accepts a complete community or ranked race payload', () => {
     expect(isValidRacePayload(validPayload)).toBe(true);
     expect(isValidRacePayload({ ...validPayload, gameMode: 'Multiplayer' })).toBe(true);
+  });
+
+  it('accepts missing or null start field fingerprint for old plugins and late joins', () => {
+    const { startFieldFingerprint: _ignored, ...legacyPayload } = validPayload;
+    expect(isValidRacePayload(legacyPayload)).toBe(true);
+    expect(isValidRacePayload({ ...validPayload, startFieldFingerprint: null })).toBe(true);
   });
 
   it('accepts results without a start position or total time', () => {
@@ -72,6 +80,9 @@ describe('isValidRacePayload', () => {
     { label: 'too many laps', payload: { ...validPayload, sessionLaps: 1_001 } },
     { label: 'missing track name', payload: { ...validPayload, trackName: undefined } },
     { label: 'empty fingerprint', payload: { ...validPayload, fieldFingerprint: '' } },
+    { label: 'empty start fingerprint', payload: { ...validPayload, startFieldFingerprint: '' } },
+    { label: 'start fingerprint too long', payload: { ...validPayload, startFieldFingerprint: 'a'.repeat(129) } },
+    { label: 'start fingerprint is not a string', payload: { ...validPayload, startFieldFingerprint: 123 } },
     { label: 'unparseable start', payload: { ...validPayload, startedAt: 'yesterday' } },
     { label: 'too many participants', payload: { ...validPayload, participantCount: 1_000 } },
     { label: 'missing driver', payload: { ...validPayload, driver: null } },
@@ -233,5 +244,38 @@ describe('buildRaceEmbed', () => {
     const embed = buildRaceEmbed(embedData);
     expect(JSON.stringify(embed)).not.toContain('guild-1');
     expect(JSON.stringify(embed)).not.toContain('raceRoomUserId');
+  });
+});
+
+describe('classifyRaceFingerprintMatch', () => {
+  const startA = 'a'.repeat(64);
+  const startB = 'b'.repeat(64);
+  const finishA = 'c'.repeat(64);
+  const finishB = 'd'.repeat(64);
+
+  it('treats matching start and finish as the same race', () => {
+    expect(classifyRaceFingerprintMatch(startA, finishA, startA, finishA)).toBe('both');
+  });
+
+  it('treats one matching side as the same race when the other side changed', () => {
+    expect(classifyRaceFingerprintMatch(startA, finishA, startA, finishB)).toBe('one');
+    expect(classifyRaceFingerprintMatch(startA, finishA, startB, finishA)).toBe('one');
+  });
+
+  it('treats one matching side as the same race when the other side is unknown', () => {
+    expect(classifyRaceFingerprintMatch(null, finishA, startA, finishA)).toBe('one');
+    expect(classifyRaceFingerprintMatch(startA, null, startA, finishA)).toBe('one');
+    expect(classifyRaceFingerprintMatch(startA, finishA, null, finishA)).toBe('one');
+  });
+
+  it('treats comparable mismatches on both sides as a confirmed split', () => {
+    expect(classifyRaceFingerprintMatch(startA, finishA, startB, finishB)).toBe('split');
+  });
+
+  it('falls back when there is not enough comparable evidence', () => {
+    expect(classifyRaceFingerprintMatch(null, finishA, startB, finishB)).toBe('inconclusive');
+    expect(classifyRaceFingerprintMatch(startA, null, startB, finishB)).toBe('inconclusive');
+    expect(classifyRaceFingerprintMatch(null, null, startA, finishA)).toBe('inconclusive');
+    expect(classifyRaceFingerprintMatch(null, finishA, null, finishB)).toBe('inconclusive');
   });
 });
